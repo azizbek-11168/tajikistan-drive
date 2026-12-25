@@ -1,0 +1,6 @@
+plugins { id 'com.android.application' }
+android {
+  namespace 'tj.drive'
+  compileSdk 34
+  defaultConfig { applicationId 'tj.drive'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+}
