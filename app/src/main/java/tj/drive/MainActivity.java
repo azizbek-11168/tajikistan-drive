@@ -9,6 +9,7 @@ public class MainActivity extends Activity {
     WebView w = new WebView(this);
     w.getSettings().setJavaScriptEnabled(true);
     w.getSettings().setAllowFileAccess(true);
+    w.getSettings().setAllowFileAccessFromFileURLs(true);
     setContentView(w);
     w.loadUrl("file:///android_asset/index.html");
   }
