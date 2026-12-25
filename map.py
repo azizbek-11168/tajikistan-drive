@@ -17,3 +17,4 @@ for w in d['elements']:
 print(len(r),len(b));assert len(r)>50
 json.dump({'r':r,'b':b},open('app/src/main/assets/map.js','w'),ensure_ascii=False,separators=(',',':'))
 f='app/src/main/assets/map.js';s=open(f).read();open(f,'w').write('const MAP='+s)
+# OSM (c) OpenStreetMap contributors

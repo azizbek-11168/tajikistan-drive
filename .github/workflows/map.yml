@@ -1,5 +1,5 @@
 name: Map
-on: workflow_dispatch
+on: { push: { paths: [map.py] } }
 permissions: { contents: write }
 jobs:
   map:

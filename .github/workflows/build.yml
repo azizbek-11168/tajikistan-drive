@@ -1,5 +1,5 @@
 name: APK
-on: [push, workflow_dispatch]
+on: { push: { paths: ["app/**", ".github/workflows/build.yml"] }, workflow_dispatch: {} }
 permissions: { contents: write }
 jobs:
   build:
