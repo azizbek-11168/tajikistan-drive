@@ -45,7 +45,7 @@ const arch=mesh(new T.TorusGeometry(3.5,.7,10,30,Math.PI),gold,1,1,1,19,18,140);
 mesh(cyl,gold,.9,5,.9,19,6,140);mesh(sph,gold,.7,.8,.7,19,9.2,140);
 // Anzob tunneli
 const concrete=M(0x77736b,.95,0,{side:2}),glow=new T.MeshBasicMaterial({color:0xffc56b});
-const tube=mesh(new T.CylinderGeometry(12,12,220,24,1,true,Math.PI/2,Math.PI),concrete,1,1,1,0,0,1980);tube.rotation.x=-Math.PI/2;
+const tube=mesh(new T.CylinderGeometry(12,12,220,24,1,true,Math.PI/2,Math.PI),concrete,1,1,1,0,0,1980);tube.rotation.x=Math.PI/2;
 for(let z=1880;z<2090;z+=16)mesh(box,glow,2,.15,.6,0,11.8,z).castShadow=false;
 for(const z of[1870,2090])mesh(new T.TorusGeometry(12.6,1.4,8,30,Math.PI),stone,1,1,1,0,0,z);
 CITIES.forEach(([name,z],i)=>{
