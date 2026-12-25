@@ -1,0 +1,10 @@
+name: Map
+on: workflow_dispatch
+permissions: { contents: write }
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 map.py
+      - run: git config user.name bot && git config user.email bot@users.noreply.github.com && git add app/src/main/assets/map.js && git commit -m "Dushanbe map" && git push
