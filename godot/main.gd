@@ -156,18 +156,23 @@ func build_world() -> void:
 	trunk.radial_segments = 6
 
 var busy := false
+var slice := 0
+var building := Vector2i.MAX
 
 func pause_if(slow: bool) -> void:
-	if slow:
+	if slow and Time.get_ticks_usec() - slice > 6000:
 		var mine := tools
 		await get_tree().process_frame
 		tools = mine
+		slice = Time.get_ticks_usec()
 
 func load_chunk(c: Vector2i, slow := false) -> Node3D:
 	var root := Node3D.new()
 	add_child(root)
 	loaded[c] = root
 	busy = true
+	building = c
+	slice = Time.get_ticks_usec()
 	fx.walls[c] = []
 	for bl in blocks.get(c, []):
 		var poly := PackedVector2Array()
@@ -232,6 +237,7 @@ func load_chunk(c: Vector2i, slow := false) -> Node3D:
 	await pause_if(slow)
 	await extras.decorate(root, c, slow)
 	busy = false
+	building = Vector2i.MAX
 	return root
 
 # har kadrda ko'pi bilan bitta bo'lak: qotib qolmaydi
@@ -242,21 +248,28 @@ func stream(at: Vector3, all := false) -> void:
 			for y in [-1, 0, 1]:
 				if not loaded.has(c + Vector2i(x, y)): load_chunk(c + Vector2i(x, y))
 		return
+	var ahead := cell(at.x + sin(yaw) * v * 4.0, at.z + cos(yaw) * v * 4.0)
+	var removed := 0
+	for k in loaded.keys():
+		if k != building and far_from(k, c) > 2 and far_from(k, ahead) > 1:
+			loaded[k].queue_free()
+			loaded.erase(k)
+			fx.walls.erase(k)
+			removed += 1
+			if removed >= 2: break
 	if busy: return
-	var ahead := cell(at.x + sin(yaw) * v * 5.0, at.z + cos(yaw) * v * 5.0)
 	for center in [c, ahead]:
 		for r in 3:
+			if center == ahead and r == 2: break
 			for x in range(-r, r + 1):
 				for y in range(-r, r + 1):
 					var k: Vector2i = center + Vector2i(x, y)
 					if not loaded.has(k):
 						load_chunk(k, true)
 						return
-	for k in loaded.keys():
-		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > 4:
-			loaded[k].queue_free()
-			loaded.erase(k)
-			return
+
+func far_from(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
 
 func nearby(at: Vector3, r: int) -> Array:
 	var out := []

@@ -1,6 +1,10 @@
 config_version=5
 [application]
 config/name="Tajikistan Drive"
+config/icon="res://icon.png"
+boot_splash/image="res://splash.png"
+boot_splash/bg_color=Color(0.016, 0.063, 0.11, 1)
+boot_splash/fullsize=false
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3","GL Compatibility")
 [display]

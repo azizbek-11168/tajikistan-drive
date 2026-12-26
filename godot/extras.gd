@@ -111,7 +111,7 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 				if not taken.call(q) and not on_road(p, c, 7.0):
 					used[Vector2i(q / 16.0)] = true
 					count += 1
-					if slow and count % 4 == 0: await get_tree().process_frame
+					await g.pause_if(slow)
 					var yw := atan2(-side.x * k, -side.z * k)
 					var kind: String = "building_%s_withoutBase" % "ABCDEFGH"[randi() % 8]
 					put.call(kind, p, yw, 5.0)
@@ -131,7 +131,7 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 	if not is_instance_valid(root): return
 	for n in sets:
 		multi(root, n, sets[n])
-		if slow: await get_tree().process_frame
+		await g.pause_if(slow)
 
 func on_road(p: Vector3, c: Vector2i, margin: float) -> bool:
 	for x in [0, -1, 1]:
