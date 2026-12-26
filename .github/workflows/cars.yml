@@ -1,0 +1,26 @@
+name: Cars
+on: { push: { paths: [".github/workflows/cars.yml"] } }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { car: [compact84, saloon68, sedan76, suv90, wagon79, hatch79, cargovan75, coupe72] }
+    steps:
+      - run: git clone -q --depth 1 https://github.com/mcfletch/blender-vehicles bv
+      - run: sudo snap install blender --classic && blender --version
+      - run: cd bv && blender -b --factory-startup --python-exit-code 1 -P tools/run.py -- ${{ matrix.car }} --export
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.car }}", path: "bv/out/${{ matrix.car }}/*.glb" }
+  collect:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: raw, merge-multiple: true }
+      - run: |
+          git checkout -q --orphan raw-cars && git rm -rqf . && git add raw
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm cars && git push -qf origin raw-cars
