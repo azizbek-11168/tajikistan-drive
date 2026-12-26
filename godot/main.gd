@@ -7,6 +7,7 @@ var sky := ProceduralSkyMaterial.new()
 var hud := Label.new()
 var wheels := []
 var extras
+var fx
 var fronts := []
 var segs := []
 var traffic := []
@@ -86,14 +87,30 @@ func cell(x: float, z: float) -> Vector2i:
 
 func build_world() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://map.json"))
+	var way := 0
 	for r in data.r:
 		var p: Array = r[2]
-		for i in range(0, p.size() - 3, 2):
-			var a := Vector3(p[i], 0, p[i + 1])
-			var b := Vector3(p[i + 2], 0, p[i + 3])
-			var l := a.distance_to(b)
-			if l < 1: continue
-			var sg := [a, (b - a) / l, l, float(r[0]), str(r[1])]
+		var pts: Array[Vector3] = []
+		for i in range(0, p.size() - 1, 2):
+			var q := Vector3(p[i], 0, p[i + 1])
+			if pts.is_empty() or q.distance_to(pts[-1]) >= 1: pts.append(q)
+		way += 1
+		var prev: Variant = null
+		var run := 0.0
+		for i in pts.size() - 1:
+			var a := pts[i]
+			var b := pts[i + 1]
+			var d := (b - a).normalized()
+			var n := Vector3(d.z, 0, -d.x)
+			var miter := func(other: Vector3) -> Vector3:
+				var m := (n + Vector3(other.z, 0, -other.x)).normalized()
+				return m / maxf(0.5, m.dot(n))
+			var na: Vector3 = miter.call((a - pts[i - 1]).normalized()) if i > 0 else n
+			var nb: Vector3 = miter.call((pts[i + 2] - b).normalized()) if i < pts.size() - 2 else n
+			var sg := [a, d, a.distance_to(b), float(r[0]), str(r[1]), null, prev, na, nb, run, way]
+			run += sg[2]
+			if prev != null: prev[5] = sg
+			prev = sg
 			segs.append(sg)
 			var k := cell(a.x, a.z)
 			if not roads.has(k): roads[k] = []
@@ -136,6 +153,7 @@ func build_world() -> void:
 	trunk.radial_segments = 6
 
 func load_chunk(c: Vector2i) -> Node3D:
+	fx.walls[c] = []
 	var root := Node3D.new()
 	add_child(root)
 	tools = {}
@@ -148,12 +166,19 @@ func load_chunk(c: Vector2i) -> Node3D:
 		var w: float = sg[3]
 		var b := a + d * l
 		var side := Vector3(d.z, 0, -d.x)
-		n += 1
-		for layer in [["side", w / 2 + 3, 0.02 + w * 0.0004], ["road" if w > 8 else "lane", w / 2, 0.08 + w * 0.003]]:
-			var h: Vector3 = side * layer[1]
-			var y := Vector3(0, layer[2] + (n % 9) * 0.004, 0)
-			var e: Vector3 = d * (w / 2)
-			quad(layer[0], a - e - h + y, a - e + h + y, b + e + h + y, b + e - h + y, Vector3.UP, 1, (l + w) / 12)
+		for layer in [["side", w / 2 + 2.6, 0.02 + w * 0.0008], ["road" if w > 8 else "lane", w / 2, 0.07 + w * 0.004]]:
+			var y := Vector3(0, layer[2] + (sg[10] % 11) * 0.0015, 0)
+			var a0: Vector3 = a - (d * w / 2 if sg[6] == null else Vector3.ZERO)
+			var b0: Vector3 = b + (d * w / 2 if sg[5] == null else Vector3.ZERO)
+			var h: float = layer[1]
+			var v0: float = sg[9] / 12.0
+			var v1: float = (sg[9] + l) / 12.0
+			var p0: Vector3 = a0 - sg[7] * h + y
+			var p1: Vector3 = a0 + sg[7] * h + y
+			var p2: Vector3 = b0 + sg[8] * h + y
+			var p3: Vector3 = b0 - sg[8] * h + y
+			tri(layer[0], p0, p1, p2, Vector3.UP, Vector2(0, v0), Vector2(1, v0), Vector2(1, v1))
+			tri(layer[0], p0, p2, p3, Vector3.UP, Vector2(0, v0), Vector2(1, v1), Vector2(0, v1))
 		if w > 8:
 			for j in range(10, int(l), 24):
 				for k in [-1, 1]: trees.append(a + d * j + side * k * (w / 2 + 2.5))
@@ -164,6 +189,7 @@ func load_chunk(c: Vector2i) -> Node3D:
 		for i in range(0, p.size(), 2): pts.append(Vector2(p[i], p[i + 1]))
 		var key := "wall%d" % (absi(int(pts[0].x)) % 4)
 		var cw := Geometry2D.is_polygon_clockwise(pts)
+		fx.add_wall(c, pts)
 		for i in pts.size():
 			var a := pts[i]
 			var b := pts[(i + 1) % pts.size()]
@@ -180,21 +206,7 @@ func load_chunk(c: Vector2i) -> Node3D:
 		mi.mesh = tools[key].commit()
 		mi.material_override = mats[key]
 		root.add_child(mi)
-		if key.begins_with("wall"): mi.create_trimesh_collision()
-	if trees.size():
-		for part in [[crown, 4.2, Color("3f7a2c")], [trunk, 1.5, Color("5b3f28")]]:
-			var mm := MultiMesh.new()
-			mm.transform_format = MultiMesh.TRANSFORM_3D
-			mm.mesh = part[0]
-			mm.instance_count = trees.size()
-			var origin := Vector3((c.x + 0.5) * CH, 0, (c.y + 0.5) * CH)
-			for i in trees.size():
-				mm.set_instance_transform(i, Transform3D(Basis(), trees[i] - origin + Vector3(0, part[1], 0)))
-			var node := MultiMeshInstance3D.new()
-			node.multimesh = mm
-			node.material_override = mat(part[2])
-			node.position = origin
-			root.add_child(node)
+	fx.plant(root, trees)
 	extras.decorate(root, c)
 	return root
 
@@ -465,31 +477,42 @@ func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasL
 	b.action = action
 	b.passby_press = true
 	b.position = pos
-	var bg := Polygon2D.new()
+	var base := Color({"gas": "16a34a", "brake": "dc2626", "left": "2563eb", "right": "2563eb", "door": "ea580c", "horn": "7c3aed", "gear": "0891b2", "lamp": "ca8a04", "night": "334155"}.get(action, "334155"))
 	var pts := PackedVector2Array()
-	for i in 32: pts.append(Vector2.from_angle(i * TAU / 32) * r)
-	bg.polygon = pts
-	bg.color = Color(0.04, 0.12, 0.14, 0.6)
-	b.add_child(bg)
-	var rim := Line2D.new()
-	rim.points = pts
-	rim.closed = true
-	rim.width = 3
-	rim.default_color = Color("e8b820")
-	b.add_child(rim)
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", 18 if r < 36 else 28)
-	l.size = Vector2(r, r) * 2
-	l.position = -Vector2(r, r)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	b.add_child(l)
+	for i in 48: pts.append(Vector2.from_angle(i * TAU / 48) * r)
+	for layer_def in [[1.12, Color(0, 0, 0, 0.3), Vector2(0, 4)], [1.0, base.darkened(0.35), Vector2.ZERO], [0.86, Color(base, 0.92), Vector2.ZERO], [0.6, Color(base.lightened(0.25), 0.55), Vector2(0, -r * 0.16)]]:
+		var bg := Polygon2D.new()
+		bg.polygon = pts
+		bg.scale = Vector2.ONE * layer_def[0]
+		bg.color = layer_def[1]
+		bg.position = layer_def[2]
+		b.add_child(bg)
+	if action in ["left", "right"]:
+		var arrow := Polygon2D.new()
+		var k := -1.0 if action == "left" else 1.0
+		arrow.polygon = PackedVector2Array([Vector2(k * r * 0.45, 0), Vector2(-k * r * 0.25, -r * 0.42), Vector2(-k * r * 0.25, r * 0.42)])
+		b.add_child(arrow)
+	else:
+		var l := Label.new()
+		l.text = text
+		l.add_theme_font_size_override("font_size", int(r * 0.42))
+		l.add_theme_constant_override("outline_size", 5)
+		l.add_theme_color_override("font_outline_color", base.darkened(0.6))
+		l.size = Vector2(r, r) * 2
+		l.position = -Vector2(r, r)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		b.add_child(l)
+	b.pressed.connect(func(): b.modulate = Color(1.4, 1.4, 1.4))
+	b.released.connect(func(): b.modulate = Color.WHITE)
 	layer.add_child(b)
 	return b
 
 func _ready() -> void:
 	build_world()
+	fx = preload("res://fx.gd").new()
+	add_child(fx)
+	fx.setup(self)
 	extras = preload("res://extras.gd").new()
 	add_child(extras)
 	extras.prepare(self)
@@ -507,6 +530,11 @@ func _ready() -> void:
 	env.sky.sky_material = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.fog_enabled = true
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.95
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.06
 	env.fog_light_color = Color("cfe4f7")
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 70
@@ -543,7 +571,7 @@ func _ready() -> void:
 	for i in 8:
 		var p := human(names[i % 4])
 		var sg := random_near(5, 80)
-		p.merge({"s": sg, "d": randf() * sg[2], "v": randf_range(1.0, 1.5), "run": 0.0})
+		p.merge({"dir": [-1, 1].pick_random(), "side": [-1, 1].pick_random(), "s": sg, "d": randf() * sg[2], "v": randf_range(1.0, 1.5), "run": 0.0})
 		people.append(p)
 	hero = human(names[0])
 	hero.node.visible = false
@@ -560,6 +588,7 @@ func _ready() -> void:
 	engine.play()
 	beep = tone(420, false)
 	cam.far = 330
+	cam.near = 0.4
 	cam.fov = 65
 	add_child(cam)
 	cam.position = car.position - d * 8 + Vector3(0, 3.5, 0)
@@ -605,7 +634,8 @@ func _physics_process(dt: float) -> void:
 	if foot:
 		hero_yaw += Input.get_axis("right", "left") * 2.6 * dt
 		var go := Input.get_action_strength("gas") * 2.4 - Input.get_action_strength("brake") * 1.2
-		hero.node.position += Vector3(sin(hero_yaw), 0, cos(hero_yaw)) * go * dt
+		var step: Vector3 = hero.node.position + Vector3(sin(hero_yaw), 0, cos(hero_yaw)) * go * dt
+		if not fx.solid(step): hero.node.position = step
 		hero.node.rotation.y = hero_yaw
 		hero.ph += absf(go) * dt * 2.6
 		walk_pose(hero, go != 0)
@@ -618,9 +648,7 @@ func _physics_process(dt: float) -> void:
 	var limit := 9.0 / maxf(1, absf(v))
 	yaw += clampf(rate, -limit, limit) * dt
 	car.rotation.y = yaw
-	car.velocity = Vector3(sin(yaw), 0, cos(yaw)) * v
-	if car.move_and_slide(): v *= 0.9
-	car.position.y = 0
+	fx.drive(dt)
 	for w in wheels: w.rotate_object_local(Vector3.RIGHT, -v * dt / 0.36)
 
 func _process(dt: float) -> void:
@@ -634,7 +662,13 @@ func _process(dt: float) -> void:
 		if gap < (9.0 if foot else 3.5) or extras.must_stop(t):
 			t.d = old_d
 			t.s = old_s
-			if not foot and gap < 3.5: v *= 0.9
+			if not foot and gap < 3.5 and absf(v) > 3:
+				var mid: Vector3 = (car.position + t.node.position) / 2
+				fx.cool = 0.0
+				fx.dent(t.node, mid, absf(v))
+				fx.cool = 0.0
+				fx.dent(vehicle, mid, absf(v))
+				v = -v * 0.3
 			continue
 		t.node.position = pos
 		if pos.distance_to(at) > 420:
@@ -643,7 +677,7 @@ func _process(dt: float) -> void:
 	for p in people:
 		p.run = maxf(0, p.run - dt)
 		var k := 3.0 if p.run > 0 else 1.0
-		p.node.position = advance(p, dt * k)
+		fx.walk(p, dt * k)
 		var far: float = p.node.position.distance_to(at)
 		p.node.visible = far < 130
 		if far < 60:
@@ -651,6 +685,7 @@ func _process(dt: float) -> void:
 			walk_pose(p, true)
 		if far > 180:
 			p.s = random_near(130, 170)
+			p.node.position = p.s[0] + Vector3(0, 0, 500)
 			p.d = 0.0
 	if not foot and at.distance_to(ring.position) < 7 and absf(v) < 3:
 		if riding: money += 100
@@ -661,7 +696,7 @@ func _process(dt: float) -> void:
 	var h := hero_yaw if foot else yaw
 	var f := Vector3(sin(h), 0, cos(h))
 	var back := 4.0 if foot else 8.0
-	cam.position = cam.position.lerp(at - f * back + Vector3(0, 2.5 if foot else 3.5, 0), 1 - pow(0.004, dt))
+	cam.position = cam.position.lerp(fx.camera(at, at - f * back + Vector3(0, 2.5 if foot else 3.5, 0)), 1 - pow(0.001, dt))
 	cam.look_at(at + f * 6 + Vector3(0, 1, 0))
 	clock += dt
 	var flash := fmod(clock, 0.8) < 0.4

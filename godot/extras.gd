@@ -59,7 +59,13 @@ func decorate(root: Node3D, c: Vector2i) -> void:
 				var q := Vector2(p.x, p.z)
 				if not used.any(func(u): return u.distance_to(q) < 16) and not on_road(p, c):
 					used.append(q)
-					put.call("building_%s_withoutBase" % "ABCDEFGH"[randi() % 8], p, atan2(-side.x * k, -side.z * k), 5.0)
+					var yw := atan2(-side.x * k, -side.z * k)
+					put.call("building_%s_withoutBase" % "ABCDEFGH"[randi() % 8], p, yw, 5.0)
+					var fp := PackedVector2Array()
+					for corner in [Vector3(-5, 0, -5), Vector3(5, 0, -5), Vector3(5, 0, 5), Vector3(-5, 0, 5)]:
+						var cp: Vector3 = p + Basis(Vector3.UP, yw) * corner
+						fp.append(Vector2(cp.x, cp.z))
+					g.fx.add_wall(c, fp)
 				var e: Vector3 = a + d * j + side * k * (w / 2 + 1.6)
 				if w > 8 and j % 36 == 12: put.call("streetlight", e, atan2(side.x * k, side.z * k), 4.0)
 				elif j % 54 == 30: put.call(["bench", "bush", "bush", "firehydrant"][randi() % 4], e, atan2(-side.x * k, -side.z * k), 4.0)
@@ -266,12 +272,12 @@ func _process(dt: float) -> void:
 	old_v = g.v
 	if not g.foot:
 		fuel = maxf(0, fuel - absf(g.v) * dt * 0.012)
-		if fuel <= 0 or damage >= 100: g.v = clampf(g.v, -3, 3)
 		if absf(g.v) < 1:
 			if fuel < 99 and g.money > 0 and fuel_pts.any(func(q): return q.distance_to(p) < 14):
 				fuel = minf(100, fuel + 25 * dt)
 				g.money = maxi(0, g.money - int(ceil(5 * dt)))
 			if damage > 0 and repair_pts.any(func(q): return q.distance_to(p) < 14): damage = maxf(0, damage - 30 * dt)
+			if damage == 0: g.fx.repair()
 	bar.text = "Yoqilg‘i %d%%   Shikast %d%%" % [int(fuel), int(damage)]
 	save_t += dt
 	if save_t > 5:
