@@ -66,6 +66,18 @@ func decorate(root: Node3D, c: Vector2i) -> void:
 						var cp: Vector3 = p + Basis(Vector3.UP, yw) * corner
 						fp.append(Vector2(cp.x, cp.z))
 					g.fx.add_wall(c, fp)
+					if randf() < 0.3:
+						var sign := Label3D.new()
+						sign.text = ["НОНВОЙХОНА", "ДОРУХОНА", "ЧОЙХОНА", "МАҒОЗА", "САРТАРОШХОНА", "ОШХОНА"][randi() % 6]
+						sign.font_size = 96
+						sign.pixel_size = 0.009
+						sign.outline_size = 30
+						sign.modulate = [Color("ffe066"), Color("66ffcc"), Color("ff8a80"), Color.WHITE][randi() % 4]
+						sign.outline_modulate = Color("14213d")
+						sign.position = p + Basis(Vector3.UP, yw) * Vector3(0, 3.6, 5.6)
+						sign.rotation.y = yw
+						sign.visibility_range_end = 90
+						root.add_child(sign)
 				var e: Vector3 = a + d * j + side * k * (w / 2 + 1.6)
 				if w > 8 and j % 36 == 12: put.call("streetlight", e, atan2(side.x * k, side.z * k), 4.0)
 				elif j % 54 == 30: put.call(["bench", "bush", "bush", "firehydrant"][randi() % 4], e, atan2(-side.x * k, -side.z * k), 4.0)
@@ -154,6 +166,12 @@ func menu() -> void:
 	b.add_child(say("Puli: %d сомонӣ" % g.money, 18))
 	btn(b, "O‘YNASH", close)
 	btn(b, "XARITA", show_map)
+	btn(b, "POYGA", func():
+		close()
+		g.more.begin("race"))
+	btn(b, "YUK YETKAZISH", func():
+		close()
+		g.more.begin("delivery"))
 	btn(b, "GARAJ", garage)
 	btn(b, "Ob-havo: " + ["ochiq", "yomg‘ir", "qor"][weather], func():
 		weather = (weather + 1) % 3
@@ -210,6 +228,9 @@ func show_map() -> void:
 func apply() -> void:
 	g.cam.far = [220, 320, 420][quality]
 	g.env.fog_depth_end = g.cam.far - 10
+	g.sun.shadow_enabled = quality > 0
+	g.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	g.sun.directional_shadow_max_distance = 45.0 if quality == 1 else 80.0
 	rain.emitting = weather > 0
 	rain.visible = weather > 0
 	(rain.mesh as BoxMesh).size = Vector3(0.02, 0.6, 0.02) if weather == 1 else Vector3(0.08, 0.08, 0.08)
@@ -217,7 +238,10 @@ func apply() -> void:
 	for k in ["road", "lane"]:
 		g.mats[k].roughness = 0.15 if weather == 1 else 0.85
 		g.mats[k].albedo_color = Color("dfe6ee") * 1.3 if weather == 2 else Color.WHITE
-	g.sun.light_energy = 0.1 if g.night else (1.0 if weather == 0 else 0.5)
+	g.sun.light_energy = (0.1 if g.night else (1.0 if weather == 0 else 0.5)) * (0.6 if quality > 0 else 1.0)
+	g.env.tonemap_exposure = 0.85 if quality > 0 else 0.95
+	g.env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if quality > 0 else Environment.AMBIENT_SOURCE_SKY
+	g.env.ambient_light_color = Color("0d1322") if g.night else Color("9c968c")
 
 func save() -> void:
 	var f := ConfigFile.new()

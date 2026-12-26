@@ -9,6 +9,7 @@ var wheels := []
 var extras
 var fx
 var police
+var more
 var fronts := []
 var segs := []
 var traffic := []
@@ -617,6 +618,9 @@ func _ready() -> void:
 	police = preload("res://police.gd").new()
 	add_child(police)
 	police.setup(self)
+	more = preload("res://more.gd").new()
+	add_child(more)
+	more.setup(self)
 	head.position = Vector3(0, 0.8, 2.4)
 	head.rotation = Vector3(-0.08, PI, 0)
 	head.spot_range = 45
@@ -634,6 +638,7 @@ func toggle_night() -> void:
 	sun.light_energy = 0.1 if night else 1.0
 	env.background_energy_multiplier = 0.08 if night else 1.0
 	env.fog_light_color = Color("0a1026") if night else Color("cfe4f7")
+	extras.apply()
 
 func _physics_process(dt: float) -> void:
 	if foot:

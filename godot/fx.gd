@@ -120,6 +120,7 @@ func dent(node: Node3D, at: Vector3, speed: float) -> void:
 	if cool > 0: return
 	cool = 0.4
 	at.y = 0.7
+	if g.more: g.more.hit(at)
 	var depth := clampf(speed / 45.0, 0.1, 0.45)
 	for mi in node.find_children("*", "MeshInstance3D", true, false):
 		var src: Mesh = mi.mesh
