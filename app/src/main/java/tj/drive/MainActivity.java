@@ -6,6 +6,8 @@ import android.webkit.WebView;
 public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
+    if (android.os.Build.VERSION.SDK_INT >= 28) getWindow().getAttributes().layoutInDisplayCutoutMode = 1;
+    getWindow().addFlags(128);
     WebView w = new WebView(this);
     w.getSettings().setJavaScriptEnabled(true);
     w.getSettings().setAllowFileAccess(true);
