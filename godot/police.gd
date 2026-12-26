@@ -93,7 +93,7 @@ func _process(dt: float) -> void:
 	var p: Vector3 = g.car.position
 	var light := ""
 	var f := Vector3(sin(g.yaw), 0, cos(g.yaw))
-	for s in g.nearby(p, 1):
+	for s in g.roads.get(g.cell(p.x, p.z), []):
 		var end: Vector3 = s[0] + s[1] * s[2]
 		var d := end.distance_to(p)
 		if d > 35 or s[3] <= 8 or f.dot(s[1]) < 0.8 or not g.extras.lights.has(g.key_of(end)): continue
@@ -112,7 +112,7 @@ func _process(dt: float) -> void:
 	var dist := cop.position.distance_to(target)
 	repath -= dt
 	if repath <= 0:
-		repath = 1.0
+		repath = 2.0
 		var a: AStar3D = g.extras.astar
 		path = a.get_point_path(a.get_closest_point(cop.position), a.get_closest_point(target))
 		if path.size() > 1: path.remove_at(0)

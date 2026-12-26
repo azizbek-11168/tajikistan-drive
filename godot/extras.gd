@@ -40,14 +40,65 @@ func multi(root: Node3D, n: String, xf: Array) -> void:
 	node.multimesh = mm
 	root.add_child(node)
 
+var faces := {}
+var boards := {}
+
+# devor sirtini nur bilan topamiz (kesh bilan)
+func front_of(kind: String) -> Vector3:
+	if not faces.has(kind):
+		var mesh := mesh_of(kind)
+		var bb := mesh.get_aabb()
+		var tris := mesh.get_faces()
+		var from := Vector3(bb.get_center().x, 0.66, bb.end.z + 1.0)
+		var best := -INF
+		for i in range(0, tris.size(), 3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(from, Vector3.FORWARD, tris[i], tris[i + 1], tris[i + 2])
+			if hit != null: best = maxf(best, hit.z)
+		faces[kind] = Vector3(from.x, from.y, best if best > -INF else bb.end.z)
+	return faces[kind]
+
+func add_sign(root: Node3D, kind: String, p: Vector3, yw: float) -> void:
+	var names := ["НОНВОЙХОНА", "ДОРУХОНА", "ЧОЙХОНА", "МАҒОЗА", "САРТАРОШХОНА", "ОШХОНА"]
+	var n := randi() % names.size()
+	var basis := Basis(Vector3.UP, yw)
+	var at: Vector3 = p + basis * (front_of(kind) * 5.0)
+	if not boards.has(n):
+		var bm := BoxMesh.new()
+		bm.size = Vector3(6.4, 0.8, 0.08)
+		bm.material = g.mat(Color(["8a4b12", "0b6b3a", "9b1c1c", "1d4e89", "3b2f63", "7a2e0e"][n]))
+		boards[n] = bm
+	var board := MeshInstance3D.new()
+	board.mesh = boards[n]
+	board.position = at + basis * Vector3(0, 0, 0.04)
+	board.rotation.y = yw
+	board.visibility_range_end = 140
+	root.add_child(board)
+	var sign := Label3D.new()
+	sign.text = names[n]
+	sign.font_size = 72
+	sign.pixel_size = 0.0085
+	sign.outline_size = 0
+	sign.double_sided = false
+	sign.position = at + basis * Vector3(0, 0, 0.095)
+	sign.rotation.y = yw
+	sign.visibility_range_end = 100
+	root.add_child(sign)
+
 # har bir bo'lakka uylar, chiroqlar, skameykalar, svetoforlar
-func decorate(root: Node3D, c: Vector2i) -> void:
+func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 	var sets := {}
 	var put := func(n: String, p: Vector3, yaw: float, s: float):
 		if not sets.has(n): sets[n] = []
 		sets[n].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), p))
-	var used := []
-	for bl in g.blocks.get(c, []): used.append(Vector2(bl[1][0], bl[1][1]))
+	var used := {}
+	for bl in g.blocks.get(c, []): used[Vector2i(Vector2(bl[1][0], bl[1][1]) / 16.0)] = true
+	var taken := func(q: Vector2) -> bool:
+		var k := Vector2i(q / 16.0)
+		for x in [-1, 0, 1]:
+			for y in [-1, 0, 1]:
+				if used.has(k + Vector2i(x, y)): return true
+		return false
+	var count := 0
 	for sg in g.roads.get(c, []):
 		var a: Vector3 = sg[0]
 		var d: Vector3 = sg[1]
@@ -57,8 +108,10 @@ func decorate(root: Node3D, c: Vector2i) -> void:
 			for k in [-1, 1]:
 				var p: Vector3 = a + d * j + side * k * (w / 2 + 12)
 				var q := Vector2(p.x, p.z)
-				if not used.any(func(u): return u.distance_to(q) < 16) and not on_road(p, c):
-					used.append(q)
+				if not taken.call(q) and not on_road(p, c, 7.0):
+					used[Vector2i(q / 16.0)] = true
+					count += 1
+					if slow and count % 4 == 0: await get_tree().process_frame
 					var yw := atan2(-side.x * k, -side.z * k)
 					var kind: String = "building_%s_withoutBase" % "ABCDEFGH"[randi() % 8]
 					put.call(kind, p, yw, 5.0)
@@ -68,29 +121,27 @@ func decorate(root: Node3D, c: Vector2i) -> void:
 						var cp: Vector3 = p + Basis(Vector3.UP, yw) * (Vector3(bb.position.x + bb.size.x * corner.x, 0, bb.position.z + bb.size.z * corner.y) * 5.0)
 						fp.append(Vector2(cp.x, cp.z))
 					g.fx.add_wall(c, fp)
-					if randf() < 0.3:
-						var sign := Label3D.new()
-						sign.text = ["НОНВОЙХОНА", "ДОРУХОНА", "ЧОЙХОНА", "МАҒОЗА", "САРТАРОШХОНА", "ОШХОНА"][randi() % 6]
-						sign.font_size = 96
-						sign.pixel_size = 0.009
-						sign.outline_size = 30
-						sign.modulate = [Color("ffe066"), Color("66ffcc"), Color("ff8a80"), Color.WHITE][randi() % 4]
-						sign.outline_modulate = Color("14213d")
-						sign.position = p + Basis(Vector3.UP, yw) * Vector3(0, 3.6, 5.6)
-						sign.rotation.y = yw
-						sign.visibility_range_end = 90
-						root.add_child(sign)
+					if randf() < 0.45: add_sign(root, kind, p, yw)
 				var e: Vector3 = a + d * j + side * k * (w / 2 + 1.6)
+				if on_road(e, c, 1.0): continue
 				if w > 8 and j % 36 == 12: put.call("streetlight", e, atan2(side.x * k, side.z * k), 4.0)
 				elif j % 54 == 30: put.call(["bench", "bush", "bush", "firehydrant"][randi() % 4], e, atan2(-side.x * k, -side.z * k), 4.0)
 		var end: Vector3 = a + d * sg[2]
 		if lights.has(g.key_of(end)) and w > 8: put.call("trafficlight_A", end - d * 6 - side * (w / 2 + 1), atan2(-d.x, -d.z), 4.0)
-	for n in sets: multi(root, n, sets[n])
+	if not is_instance_valid(root): return
+	for n in sets:
+		multi(root, n, sets[n])
+		if slow: await get_tree().process_frame
 
-func on_road(p: Vector3, c: Vector2i) -> bool:
-	for s in g.roads.get(c, []):
-		var u := clampf((p - s[0]).dot(s[1]), 0, s[2])
-		if p.distance_to(s[0] + s[1] * u) < s[3] / 2 + 7: return true
+func on_road(p: Vector3, c: Vector2i, margin: float) -> bool:
+	for x in [0, -1, 1]:
+		for y in [0, -1, 1]:
+			for s in g.roads.get(c + Vector2i(x, y), []):
+				var reach: float = s[3] / 2 + margin
+				var a: Vector3 = s[0]
+				if absf(p.x - a.x) > s[2] + reach or absf(p.z - a.z) > s[2] + reach: continue
+				var u := clampf((p - a).dot(s[1]), 0, s[2])
+				if p.distance_squared_to(a + s[1] * u) < reach * reach: return true
 	return false
 
 func prepare(game) -> void:

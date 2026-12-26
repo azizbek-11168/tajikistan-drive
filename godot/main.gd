@@ -155,13 +155,27 @@ func build_world() -> void:
 	trunk.height = 3.0
 	trunk.radial_segments = 6
 
-func load_chunk(c: Vector2i) -> Node3D:
-	fx.walls[c] = []
+var busy := false
+
+func pause_if(slow: bool) -> void:
+	if slow:
+		var mine := tools
+		await get_tree().process_frame
+		tools = mine
+
+func load_chunk(c: Vector2i, slow := false) -> Node3D:
 	var root := Node3D.new()
 	add_child(root)
+	loaded[c] = root
+	busy = true
+	fx.walls[c] = []
+	for bl in blocks.get(c, []):
+		var poly := PackedVector2Array()
+		for i in range(0, bl[1].size(), 2): poly.append(Vector2(bl[1][i], bl[1][i + 1]))
+		fx.add_wall(c, poly)
 	tools = {}
 	var trees: Array[Vector3] = []
-	var n := 0
+	var done := 0
 	for sg in roads.get(c, []):
 		var a: Vector3 = sg[0]
 		var d: Vector3 = sg[1]
@@ -182,9 +196,12 @@ func load_chunk(c: Vector2i) -> Node3D:
 			var p3: Vector3 = b0 - sg[8] * h + y
 			tri(layer[0], p0, p1, p2, Vector3.UP, Vector2(0, v0), Vector2(1, v0), Vector2(1, v1))
 			tri(layer[0], p0, p2, p3, Vector3.UP, Vector2(0, v0), Vector2(1, v1), Vector2(0, v1))
-		if w > 8:
-			for j in range(10, int(l), 24):
-				for k in [-1, 1]: trees.append(a + d * j + side * k * (w / 2 + 2.5))
+		for j in range(10, int(l), 22 if w > 8 else 34):
+			for k in [-1, 1]:
+				var tp: Vector3 = a + d * j + side * k * (w / 2 + 2.0)
+				if not extras.on_road(tp, c, 1.2) and not fx.solid(tp): trees.append(tp)
+		done += 1
+		if done % 6 == 0: await pause_if(slow)
 	for bl in blocks.get(c, []):
 		var h: float = bl[0]
 		var p: Array = bl[1]
@@ -192,7 +209,6 @@ func load_chunk(c: Vector2i) -> Node3D:
 		for i in range(0, p.size(), 2): pts.append(Vector2(p[i], p[i + 1]))
 		var key := "wall%d" % (absi(int(pts[0].x)) % 4)
 		var cw := Geometry2D.is_polygon_clockwise(pts)
-		fx.add_wall(c, pts)
 		for i in pts.size():
 			var a := pts[i]
 			var b := pts[(i + 1) % pts.size()]
@@ -204,27 +220,40 @@ func load_chunk(c: Vector2i) -> Node3D:
 			var q := []
 			for j in 3: q.append(Vector3(pts[idx[i + j]].x, h, pts[idx[i + j]].y))
 			tri("roof", q[0], q[1], q[2], Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+		done += 1
+		if done % 20 == 0: await pause_if(slow)
 	for key in tools:
 		var mi := MeshInstance3D.new()
 		mi.mesh = tools[key].commit()
 		mi.material_override = mats[key]
 		root.add_child(mi)
+		await pause_if(slow)
 	fx.plant(root, trees)
-	extras.decorate(root, c)
+	await pause_if(slow)
+	await extras.decorate(root, c, slow)
+	busy = false
 	return root
 
 # har kadrda ko'pi bilan bitta bo'lak: qotib qolmaydi
 func stream(at: Vector3, all := false) -> void:
 	var c := cell(at.x, at.z)
-	for r in 3:
-		for x in range(-r, r + 1):
-			for y in range(-r, r + 1):
-				var k := c + Vector2i(x, y)
-				if not loaded.has(k):
-					loaded[k] = load_chunk(k)
-					if not all: return
+	if all:
+		for x in [-1, 0, 1]:
+			for y in [-1, 0, 1]:
+				if not loaded.has(c + Vector2i(x, y)): load_chunk(c + Vector2i(x, y))
+		return
+	if busy: return
+	var ahead := cell(at.x + sin(yaw) * v * 5.0, at.z + cos(yaw) * v * 5.0)
+	for center in [c, ahead]:
+		for r in 3:
+			for x in range(-r, r + 1):
+				for y in range(-r, r + 1):
+					var k: Vector2i = center + Vector2i(x, y)
+					if not loaded.has(k):
+						load_chunk(k, true)
+						return
 	for k in loaded.keys():
-		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > 3:
+		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > 4:
 			loaded[k].queue_free()
 			loaded.erase(k)
 			return

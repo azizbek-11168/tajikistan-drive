@@ -12,6 +12,42 @@ var points: Array[Vector3] = []
 var mode := ""
 var clock := 0.0
 var limit := 0.0
+var coins: Array[MeshInstance3D] = []
+
+func drop_coin(c: MeshInstance3D) -> void:
+	var s: Array = g.random_near(40, 300)
+	c.position = s[0] + s[1] * randf() * s[2] + Vector3(0, 1.0, 0)
+
+func make_coins() -> void:
+	var disc := CylinderMesh.new()
+	disc.top_radius = 0.6
+	disc.bottom_radius = 0.6
+	disc.height = 0.12
+	disc.radial_segments = 20
+	var gold: StandardMaterial3D = g.mat(Color("ffc81e"), null, 0.2)
+	gold.metallic = 0.8
+	gold.emission_enabled = true
+	gold.emission = Color("7a5200")
+	for i in 25:
+		var c := MeshInstance3D.new()
+		c.mesh = disc
+		c.material_override = gold
+		c.rotation.x = PI / 2
+		c.visibility_range_end = 160
+		g.add_child(c)
+		coins.append(c)
+		drop_coin(c)
+
+func coin_tick(dt: float) -> void:
+	for c in coins:
+		c.rotate_y(dt * 3)
+		var d := Vector2(c.position.x - g.car.position.x, c.position.z - g.car.position.z).length()
+		if d < 2.6 and not g.foot:
+			g.money += 20
+			info.text = "+20 сомонӣ"
+			drop_coin(c)
+		elif d > 450:
+			drop_coin(c)
 
 func particles(p: CPUParticles3D, color: Color, size: float, amount: int, life: float, grav: float, power: float) -> void:
 	var b := BoxMesh.new()
@@ -65,6 +101,7 @@ func setup(game) -> void:
 	info.add_theme_color_override("font_outline_color", Color.BLACK)
 	info.modulate = Color("ffd633")
 	add_child(info)
+	make_coins()
 
 func hit(at: Vector3) -> void:
 	spark.position = at + Vector3(0, 0.3, 0)
@@ -122,6 +159,7 @@ func _process(dt: float) -> void:
 	var body: Node3D = g.vehicle
 	body.rotation.z = lerpf(body.rotation.z, g.steer * g.v * 0.006, minf(1, dt * 6))
 	body.rotation.x = lerpf(body.rotation.x, -acc * 0.003, minf(1, dt * 5))
+	coin_tick(dt)
 	if mode == "": return
 	clock += dt
 	gate.position = points[0] + Vector3(0, 0.6, 0)

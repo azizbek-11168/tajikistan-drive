@@ -121,12 +121,21 @@ func touching(pos: Vector3, yaw: float, near: Array) -> Variant:
 			return Vector3(q.x, 0, q.y)
 	return null
 
+# cheklangan qidiruv: hech qachon o'yinni qotirmaydi
 func unstick(pos: Vector3, yaw: float) -> Vector3:
-	for r in range(1, 40):
-		for a in 16:
-			var p := pos + Vector3(cos(a * TAU / 16), 0, sin(a * TAU / 16)) * r
-			if touching(p, yaw, around(p, 4)) == null: return p
-	return pos
+	var near := around(pos, 30)
+	for r in [1.0, 2.0, 3.5, 5.0, 8.0, 12.0, 18.0]:
+		for a in 8:
+			var p: Vector3 = pos + Vector3(cos(a * TAU / 8), 0, sin(a * TAU / 8)) * r
+			if touching(p, yaw, near) == null: return p
+	var best := pos
+	var dist := INF
+	for s in g.nearby(pos, 1):
+		var d: float = pos.distance_squared_to(s[0])
+		if d < dist:
+			dist = d
+			best = s[0]
+	return best
 
 func drive(dt: float) -> void:
 	var car: Node3D = g.car
