@@ -1,0 +1,279 @@
+extends CanvasLayer
+var g  # asosiy o'yin
+var meshes := {}
+var lights := {}
+var t := 0.0
+var fuel := 100.0
+var damage := 0.0
+var owned := ["W124"]
+var weather := 0
+var quality := 1
+var fuel_pts: Array[Vector3] = []
+var repair_pts: Array[Vector3] = []
+var astar := AStar3D.new()
+var ids := {}
+var route := PackedVector3Array()
+var panel: Control
+var big: Control
+var bar := Label.new()
+var rain := CPUParticles3D.new()
+var save_t := 0.0
+var old_v := 0.0
+const PRICE := {"W124": 0, "hatch79": 300, "compact84": 500, "coupe72": 900, "sedan76": 1200, "saloon68": 1800, "wagon79": 2200, "suv90": 3000, "cargovan75": 1500}
+
+func mesh_of(n: String) -> Mesh:
+	if not meshes.has(n):
+		var s: Node = load("res://city/%s.gltf" % n).instantiate()
+		var list := s.find_children("*", "MeshInstance3D", true, false)
+		meshes[n] = (s if s is MeshInstance3D else list[0]).mesh
+		s.free()
+	return meshes[n]
+
+func multi(root: Node3D, n: String, xf: Array) -> void:
+	if xf.is_empty(): return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh_of(n)
+	mm.instance_count = xf.size()
+	for i in xf.size(): mm.set_instance_transform(i, xf[i])
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = mm
+	root.add_child(node)
+
+# har bir bo'lakka uylar, chiroqlar, skameykalar, svetoforlar
+func decorate(root: Node3D, c: Vector2i) -> void:
+	var sets := {}
+	var put := func(n: String, p: Vector3, yaw: float, s: float):
+		if not sets.has(n): sets[n] = []
+		sets[n].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), p))
+	var used := []
+	for bl in g.blocks.get(c, []): used.append(Vector2(bl[1][0], bl[1][1]))
+	for sg in g.roads.get(c, []):
+		var a: Vector3 = sg[0]
+		var d: Vector3 = sg[1]
+		var side := Vector3(d.z, 0, -d.x)
+		var w: float = sg[3]
+		for j in range(12, int(sg[2]) - 8, 18):
+			for k in [-1, 1]:
+				var p: Vector3 = a + d * j + side * k * (w / 2 + 12)
+				var q := Vector2(p.x, p.z)
+				if not used.any(func(u): return u.distance_to(q) < 16) and not on_road(p, c):
+					used.append(q)
+					put.call("building_%s_withoutBase" % "ABCDEFGH"[randi() % 8], p, atan2(-side.x * k, -side.z * k), 5.0)
+				var e: Vector3 = a + d * j + side * k * (w / 2 + 1.6)
+				if w > 8 and j % 36 == 12: put.call("streetlight", e, atan2(side.x * k, side.z * k), 4.0)
+				elif j % 54 == 30: put.call(["bench", "bush", "bush", "firehydrant"][randi() % 4], e, atan2(-side.x * k, -side.z * k), 4.0)
+		var end: Vector3 = a + d * sg[2]
+		if lights.has(g.key_of(end)) and w > 8: put.call("trafficlight_A", end - d * 6 - side * (w / 2 + 1), atan2(-d.x, -d.z), 4.0)
+	for n in sets: multi(root, n, sets[n])
+
+func on_road(p: Vector3, c: Vector2i) -> bool:
+	for s in g.roads.get(c, []):
+		var u := clampf((p - s[0]).dot(s[1]), 0, s[2])
+		if p.distance_to(s[0] + s[1] * u) < s[3] / 2 + 7: return true
+	return false
+
+func prepare(game) -> void:
+	g = game
+	var degree := {}
+	for s in g.segs:
+		for p in [s[0], s[0] + s[1] * s[2]]:
+			var k: Vector2i = g.key_of(p)
+			degree[k] = degree.get(k, 0) + 1
+			if not ids.has(k):
+				ids[k] = ids.size()
+				astar.add_point(ids[k], Vector3(k.x, 0, k.y))
+		var a: int = ids[g.key_of(s[0])]
+		var b: int = ids[g.key_of(s[0] + s[1] * s[2])]
+		if a != b: astar.connect_points(a, b)
+		if s[3] > 10 and fuel_pts.size() < 12 and s[2] > 25 and randf() < 0.04:
+			(fuel_pts if fuel_pts.size() <= repair_pts.size() else repair_pts).append(s[0])
+	for k in degree:
+		if degree[k] >= 3: lights[k] = true
+
+func must_stop(tr: Dictionary) -> bool:
+	var s: Array = tr.s
+	var left: float = s[2] - tr.d
+	if left > 6 and left < 11 and s[3] > 8 and lights.has(g.key_of(s[0] + s[1] * s[2])):
+		if int(t / 9) % 2 == int(absf(s[1].x) > absf(s[1].z)): return true
+	for o in g.traffic:
+		if is_same(o, tr): continue
+		var rel: Vector3 = o.node.position - tr.node.position
+		if rel.length() < 7 and rel.dot(s[1]) > 2: return true
+	return false
+
+func say(text: String, font := 24) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+func btn(box: Control, text: String, f: Callable) -> void:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(330, 46)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color("0f3d2e")
+	st.set_corner_radius_all(14)
+	st.set_border_width_all(2)
+	st.border_color = Color("e8b820")
+	for k in ["normal", "hover", "pressed"]: b.add_theme_stylebox_override(k, st)
+	b.pressed.connect(f)
+	box.add_child(b)
+
+func open(title: String) -> VBoxContainer:
+	close()
+	get_tree().paused = true
+	panel = ColorRect.new()
+	panel.color = Color(0.02, 0.07, 0.12, 0.93)
+	panel.size = get_viewport().get_visible_rect().size
+	add_child(panel)
+	var sc := ScrollContainer.new()
+	sc.size = Vector2(350, panel.size.y - 20)
+	sc.position = Vector2((panel.size.x - 350) / 2, 10)
+	panel.add_child(sc)
+	var box := VBoxContainer.new()
+	sc.add_child(box)
+	box.add_child(say(title, 36))
+	return box
+
+func close() -> void:
+	if panel: panel.queue_free()
+	panel = null
+	get_tree().paused = false
+
+func menu() -> void:
+	var b := open("TAJIKISTAN DRIVE")
+	b.add_child(say("Puli: %d сомонӣ" % g.money, 18))
+	btn(b, "O‘YNASH", close)
+	btn(b, "XARITA", show_map)
+	btn(b, "GARAJ", garage)
+	btn(b, "Ob-havo: " + ["ochiq", "yomg‘ir", "qor"][weather], func():
+		weather = (weather + 1) % 3
+		apply()
+		menu())
+	btn(b, "Grafika: " + ["past", "o‘rta", "yuqori"][quality], func():
+		quality = (quality + 1) % 3
+		apply()
+		menu())
+
+func garage() -> void:
+	var b := open("GARAJ")
+	for n in PRICE:
+		btn(b, "%s — %s" % [n, "tanlash" if n in owned else "%d сомонӣ" % PRICE[n]], func():
+			if not n in owned:
+				if g.money < PRICE[n]: return
+				g.money -= PRICE[n]
+				owned.append(n)
+			g.select_car(n)
+			save()
+			close())
+	btn(b, "W124 rangini o‘zgartirish", func():
+		g.w124.paint.albedo_color = Color.from_hsv(randf(), 0.7, 0.6))
+	btn(b, "ORQAGA", menu)
+
+func show_map() -> void:
+	open("")
+	big = Control.new()
+	big.size = panel.size
+	panel.add_child(big)
+	var k := big.size.y / 14500.0
+	var mid := big.size / 2
+	var at := func(p: Vector3) -> Vector2: return mid + Vector2(p.x - 400, p.z) * k
+	big.draw.connect(func():
+		var pts := PackedVector2Array()
+		for s in g.segs:
+			pts.append(at.call(s[0]))
+			pts.append(at.call(s[0] + s[1] * s[2]))
+		big.draw_multiline(pts, Color("9fb4c8"), 1.0)
+		if route.size() > 1: big.draw_polyline(PackedVector2Array(Array(route).map(at)), Color("35ff9a"), 3.0)
+		for p in fuel_pts: big.draw_circle(at.call(p), 4, Color.ORANGE)
+		for p in repair_pts: big.draw_circle(at.call(p), 4, Color.CYAN)
+		big.draw_circle(at.call(g.car.position), 6, Color.RED))
+	big.gui_input.connect(func(e):
+		if e is InputEventMouseButton and e.pressed:
+			var w: Vector2 = (e.position - mid) / k
+			var goal := astar.get_closest_point(Vector3(w.x + 400, 0, w.y))
+			route = astar.get_point_path(astar.get_closest_point(g.car.position), goal)
+			big.queue_redraw())
+	var b := VBoxContainer.new()
+	panel.add_child(b)
+	btn(b, "Yopish (nuqtani bosing = yo‘l)", close)
+
+func apply() -> void:
+	g.cam.far = [220, 320, 420][quality]
+	g.env.fog_depth_end = g.cam.far - 10
+	rain.emitting = weather > 0
+	rain.visible = weather > 0
+	(rain.mesh as BoxMesh).size = Vector3(0.02, 0.6, 0.02) if weather == 1 else Vector3(0.08, 0.08, 0.08)
+	rain.gravity = Vector3(0, -30 if weather == 1 else -2, 0)
+	for k in ["road", "lane"]:
+		g.mats[k].roughness = 0.15 if weather == 1 else 0.85
+		g.mats[k].albedo_color = Color("dfe6ee") * 1.3 if weather == 2 else Color.WHITE
+	g.sun.light_energy = 0.1 if g.night else (1.0 if weather == 0 else 0.5)
+
+func save() -> void:
+	var f := ConfigFile.new()
+	var p: Vector3 = g.car.position
+	for kv in [["money", g.money], ["fuel", fuel], ["damage", damage], ["owned", owned], ["x", p.x], ["z", p.z], ["yaw", g.yaw], ["q", quality]]:
+		f.set_value("s", kv[0], kv[1])
+	f.save("user://save.cfg")
+
+func start() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	layer = 5
+	var f := ConfigFile.new()
+	if f.load("user://save.cfg") == OK:
+		g.money = f.get_value("s", "money", 0)
+		fuel = f.get_value("s", "fuel", 100.0)
+		damage = f.get_value("s", "damage", 0.0)
+		owned = f.get_value("s", "owned", ["W124"])
+		quality = f.get_value("s", "q", 1)
+		g.car.position = Vector3(f.get_value("s", "x", g.car.position.x), 0, f.get_value("s", "z", g.car.position.z))
+		g.yaw = f.get_value("s", "yaw", g.yaw)
+		g.stream(g.car.position, true)
+	var drop := BoxMesh.new()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("dde8ff")
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	drop.material = m
+	rain.mesh = drop
+	rain.amount = 350
+	rain.lifetime = 1.0
+	rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents = Vector3(18, 1, 18)
+	g.add_child(rain)
+	bar.position = Vector2(24, 100)
+	bar.add_theme_constant_override("outline_size", 7)
+	bar.add_theme_color_override("font_outline_color", Color.BLACK)
+	bar.add_theme_font_size_override("font_size", 20)
+	add_child(bar)
+	var top := VBoxContainer.new()
+	top.position = Vector2(get_viewport().get_visible_rect().size.x / 2 - 60, 8)
+	add_child(top)
+	btn(top, "☰ MENYU", menu)
+	top.get_child(0).custom_minimum_size = Vector2(120, 40)
+	apply()
+	if not OS.has_environment("SHOT"): menu()
+
+func _process(dt: float) -> void:
+	if get_tree().paused: return
+	t += dt
+	var p: Vector3 = g.car.position
+	rain.position = g.cam.position + Vector3(0, 8, 0)
+	if absf(old_v) - absf(g.v) > 3.0: damage = minf(100, damage + absf(old_v) - absf(g.v))
+	old_v = g.v
+	if not g.foot:
+		fuel = maxf(0, fuel - absf(g.v) * dt * 0.012)
+		if fuel <= 0 or damage >= 100: g.v = clampf(g.v, -3, 3)
+		if absf(g.v) < 1:
+			if fuel < 99 and g.money > 0 and fuel_pts.any(func(q): return q.distance_to(p) < 14):
+				fuel = minf(100, fuel + 25 * dt)
+				g.money = maxi(0, g.money - int(ceil(5 * dt)))
+			if damage > 0 and repair_pts.any(func(q): return q.distance_to(p) < 14): damage = maxf(0, damage - 30 * dt)
+	bar.text = "Yoqilg‘i %d%%   Shikast %d%%" % [int(fuel), int(damage)]
+	save_t += dt
+	if save_t > 5:
+		save_t = 0
+		save()

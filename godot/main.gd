@@ -6,6 +6,7 @@ var env := Environment.new()
 var sky := ProceduralSkyMaterial.new()
 var hud := Label.new()
 var wheels := []
+var extras
 var fronts := []
 var segs := []
 var traffic := []
@@ -194,6 +195,7 @@ func load_chunk(c: Vector2i) -> Node3D:
 			node.material_override = mat(part[2])
 			node.position = origin
 			root.add_child(node)
+	extras.decorate(root, c)
 	return root
 
 # har kadrda ko'pi bilan bitta bo'lak: qotib qolmaydi
@@ -392,6 +394,21 @@ func use_door() -> void:
 	foot = false
 	hero.node.visible = false
 
+func select_car(n: String) -> void:
+	var nu: Node3D = w124 if n == "W124" else make_car(n, true)
+	if nu == vehicle: return
+	if nu.get_parent(): nu.get_parent().remove_child(nu)
+	if vehicle == w124:
+		car.remove_child(w124)
+		parked.erase(w124)
+	else:
+		vehicle.queue_free()
+	parked.erase(nu)
+	car.add_child(nu)
+	nu.transform = Transform3D()
+	vehicle = nu
+	set_wheels()
+
 func set_wheels() -> void:
 	if vehicle == w124:
 		wheels = w124.wheels
@@ -432,6 +449,10 @@ func draw_map() -> void:
 				lines.append(c + a)
 				lines.append(c + b)
 	if lines.size(): map.draw_multiline(lines, Color("cfd8e0"), 3.0)
+	for i in range(1, extras.route.size()):
+		var ra: Vector2 = turn.call(extras.route[i - 1])
+		var rb: Vector2 = turn.call(extras.route[i])
+		if ra.length() < 74 and rb.length() < 74: map.draw_line(c + ra, c + rb, Color("35ff9a"), 4.0)
 	map.draw_circle(c + turn.call(ring.position).limit_length(68), 6, Color("35ff9a"))
 	map.draw_circle(c, 5, Color.RED)
 
@@ -448,8 +469,14 @@ func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasL
 	var pts := PackedVector2Array()
 	for i in 32: pts.append(Vector2.from_angle(i * TAU / 32) * r)
 	bg.polygon = pts
-	bg.color = Color(0.04, 0.1, 0.16, 0.65)
+	bg.color = Color(0.04, 0.12, 0.14, 0.6)
 	b.add_child(bg)
+	var rim := Line2D.new()
+	rim.points = pts
+	rim.closed = true
+	rim.width = 3
+	rim.default_color = Color("e8b820")
+	b.add_child(rim)
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", 18 if r < 36 else 28)
@@ -463,6 +490,9 @@ func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasL
 
 func _ready() -> void:
 	build_world()
+	extras = preload("res://extras.gd").new()
+	add_child(extras)
+	extras.prepare(self)
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(8000, 8000)
@@ -552,6 +582,7 @@ func _ready() -> void:
 	map.position = Vector2(size.x - 170, 16)
 	map.draw.connect(draw_map)
 	layer.add_child(map)
+	extras.start()
 	head.position = Vector3(0, 0.8, 2.4)
 	head.rotation = Vector3(-0.08, PI, 0)
 	head.spot_range = 45
@@ -600,10 +631,10 @@ func _process(dt: float) -> void:
 		var old_s: Array = t.s
 		var pos := advance(t, dt)
 		var gap: float = pos.distance_to(at)
-		if gap < (9.0 if foot else 3.5):
+		if gap < (9.0 if foot else 3.5) or extras.must_stop(t):
 			t.d = old_d
 			t.s = old_s
-			if not foot: v *= 0.9
+			if not foot and gap < 3.5: v *= 0.9
 			continue
 		t.node.position = pos
 		if pos.distance_to(at) > 420:
@@ -646,7 +677,7 @@ func _process(dt: float) -> void:
 	slow += dt
 	if slow > 0.2:
 		slow = 0.0
-		hud.text = "%s   %d сомонӣ   %d FPS\n%s · %d m" % ["Piyoda" if foot else "%d km/h %s" % [int(absf(v) * 3.6), "D" if gear > 0 else "R"], money, Engine.get_frames_per_second(), "Yo‘lovchini olib boring" if riding else "Yo‘lovchini oling", int(at.distance_to(ring.position))]
+		hud.text = "%s   %d сомонӣ\n%s · %d m" % ["Piyoda" if foot else "%d km/h %s" % [int(absf(v) * 3.6), "D" if gear > 0 else "R"], money, "Yo‘lovchini olib boring" if riding else "Yo‘lovchini oling", int(at.distance_to(ring.position))]
 		map.queue_redraw()
 	frames += 1
 	if OS.has_environment("SHOT"):
