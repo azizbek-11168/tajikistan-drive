@@ -1,0 +1,14 @@
+name: GeoTest
+on: { push: { paths: ["godot/geo.gd", ".github/workflows/geotest.yml"] } }
+permissions: { contents: write }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd godot && (godot --headless --import || true) && timeout 600 godot --headless -s geotest.gd && cp geotest.txt /tmp/
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git checkout -q --orphan geotest && git rm -rqf . && cp /tmp/geotest.txt . && git add geotest.txt
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm result && git push -qf origin geotest

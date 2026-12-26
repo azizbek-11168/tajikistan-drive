@@ -219,6 +219,7 @@ func menu() -> void:
 	b.add_child(say("Puli: %d сомонӣ" % g.money, 18))
 	btn(b, "O‘YNASH", close)
 	btn(b, "XARITA", show_map)
+	btn(b, "DUNYO: %s" % g.place, world)
 	btn(b, "POYGA", func():
 		close()
 		g.more.begin("race"))
@@ -240,6 +241,49 @@ func say_car(n: String, s: Array) -> void:
 	get_tree().create_timer(3.0).timeout.connect(func():
 		if g.more.mode == "": g.more.info.text = "")
 
+var geo: Node
+var loading := false
+
+func world() -> void:
+	var b := open("DUNYO BO‘YLAB")
+	var status := say("Internet kerak · Ma’lumot © OpenStreetMap", 16)
+	b.add_child(status)
+	var edit := LineEdit.new()
+	edit.placeholder_text = "Shahar yoki ko‘cha nomi"
+	edit.custom_minimum_size = Vector2(330, 46)
+	b.add_child(edit)
+	if not geo:
+		geo = preload("res://geo.gd").new()
+		add_child(geo)
+	var go := func(label: String, lat: float, lon: float):
+		if loading: return
+		loading = true
+		status.text = label + " yuklanmoqda…"
+		var data: Dictionary = await geo.fetch(lat, lon)
+		loading = false
+		if data.is_empty():
+			if is_instance_valid(status): status.text = geo.error
+			return
+		save()
+		geo.activate(data, label)
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+	btn(b, "QIDIRISH", func():
+		if loading or edit.text.strip_edges() == "": return
+		status.text = "Qidirilmoqda…"
+		var found: Array = await geo.search(edit.text)
+		if not is_instance_valid(status): return
+		if found.is_empty(): status.text = geo.error
+		else: go.call(found[0], found[1], found[2]))
+	for c in geo.PRESETS:
+		btn(b, c[0], func(): go.call(c[0], c[1], c[2]))
+	btn(b, "To‘liq Dushanbe (oflayn)", func():
+		save()
+		DirAccess.remove_absolute("user://active.json")
+		get_tree().paused = false
+		get_tree().reload_current_scene())
+	btn(b, "ORQAGA", menu)
+
 func garage() -> void:
 	var b := open("GARAJ")
 	for n in PRICE:
@@ -260,9 +304,12 @@ func show_map() -> void:
 	big = Control.new()
 	big.size = panel.size
 	panel.add_child(big)
-	var k := big.size.y / 14500.0
+	var area := Rect2(g.segs[0][0].x, g.segs[0][0].z, 0, 0)
+	for s in g.segs: area = area.expand(Vector2(s[0].x, s[0].z))
+	var k: float = big.size.y * 0.95 / maxf(area.size.x, area.size.y)
+	var o := area.get_center()
 	var mid := big.size / 2
-	var at := func(p: Vector3) -> Vector2: return mid + Vector2(p.x - 400, p.z) * k
+	var at := func(p: Vector3) -> Vector2: return mid + Vector2(p.x - o.x, p.z - o.y) * k
 	big.draw.connect(func():
 		var pts := PackedVector2Array()
 		for s in g.segs:
@@ -276,7 +323,7 @@ func show_map() -> void:
 	big.gui_input.connect(func(e):
 		if e is InputEventMouseButton and e.pressed:
 			var w: Vector2 = (e.position - mid) / k
-			var goal := astar.get_closest_point(Vector3(w.x + 400, 0, w.y))
+			var goal := astar.get_closest_point(Vector3(w.x + o.x, 0, w.y + o.y))
 			route = astar.get_point_path(astar.get_closest_point(g.car.position), goal)
 			big.queue_redraw())
 	var b := VBoxContainer.new()
@@ -304,7 +351,7 @@ func apply() -> void:
 func save() -> void:
 	var f := ConfigFile.new()
 	var p: Vector3 = g.car.position
-	for kv in [["money", g.money], ["fuel", fuel], ["damage", damage], ["owned", owned], ["x", p.x], ["z", p.z], ["yaw", g.yaw], ["q", quality]]:
+	for kv in [["money", g.money], ["fuel", fuel], ["damage", damage], ["owned", owned], ["x", p.x], ["z", p.z], ["yaw", g.yaw], ["q", quality], ["place", g.place]]:
 		f.set_value("s", kv[0], kv[1])
 	f.save("user://save.cfg")
 
@@ -318,8 +365,9 @@ func start() -> void:
 		damage = f.get_value("s", "damage", 0.0)
 		owned = f.get_value("s", "owned", ["W124"])
 		quality = f.get_value("s", "q", 1)
-		g.car.position = Vector3(f.get_value("s", "x", g.car.position.x), 0, f.get_value("s", "z", g.car.position.z))
-		g.yaw = f.get_value("s", "yaw", g.yaw)
+		if f.get_value("s", "place", "Душанбе") == g.place:
+			g.car.position = Vector3(f.get_value("s", "x", g.car.position.x), 0, f.get_value("s", "z", g.car.position.z))
+			g.yaw = f.get_value("s", "yaw", g.yaw)
 		g.stream(g.car.position, true)
 	var drop := BoxMesh.new()
 	var m := StandardMaterial3D.new()

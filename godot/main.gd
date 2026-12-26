@@ -89,7 +89,8 @@ func cell(x: float, z: float) -> Vector2i:
 	return Vector2i(floori(x / CH), floori(z / CH))
 
 func build_world() -> void:
-	var data = JSON.parse_string(FileAccess.get_file_as_string("res://map.json"))
+	var data = JSON.parse_string(preload("res://geo.gd").map_text())
+	place = data.get("place", "Душанбе")
 	var way := 0
 	for r in data.r:
 		var p: Array = r[2]
@@ -156,6 +157,7 @@ func build_world() -> void:
 	trunk.radial_segments = 6
 
 var busy := false
+var place := ""
 var slice := 0
 var building := Vector2i.MAX
 
@@ -606,6 +608,9 @@ func _ready() -> void:
 	wheels = w124.wheels
 	var model: Node3D = w124
 	add_child(car)
+	if start.is_empty():
+		for s in segs:
+			if start.is_empty() or s[0].length() < start[0].length(): start = s
 	var d: Vector3 = start[1]
 	car.position = start[0] + Vector3(d.z, 0, -d.x) * 3
 	yaw = atan2(d.x, d.z)
