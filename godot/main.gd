@@ -6,6 +6,7 @@ var env := Environment.new()
 var sky := ProceduralSkyMaterial.new()
 var hud := Label.new()
 var wheels := []
+var fronts := []
 var segs := []
 var traffic := []
 var tools := {}
@@ -70,52 +71,39 @@ func quad(key: String, a: Vector3, b: Vector3, c: Vector3, d: Vector3, out: Vect
 	tri(key, a, b, c, out, Vector2(0, w), Vector2(u, w), Vector2(u, 0))
 	tri(key, a, c, d, out, Vector2(0, w), Vector2(u, 0), Vector2(0, 0))
 
+const CH := 250.0
+const CARS := ["compact84", "saloon68", "sedan76", "suv90", "wagon79", "hatch79", "cargovan75", "coupe72"]
+var roads := {}
+var blocks := {}
+var loaded := {}
+var mats := {}
+var crown := SphereMesh.new()
+var trunk := CylinderMesh.new()
+
+func cell(x: float, z: float) -> Vector2i:
+	return Vector2i(floori(x / CH), floori(z / CH))
+
 func build_world() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://map.json"))
-	var trees: Array[Vector3] = []
 	for r in data.r:
-		var w: float = r[0]
 		var p: Array = r[2]
 		for i in range(0, p.size() - 3, 2):
 			var a := Vector3(p[i], 0, p[i + 1])
 			var b := Vector3(p[i + 2], 0, p[i + 3])
 			var l := a.distance_to(b)
 			if l < 1: continue
-			var d := (b - a) / l
-			var s := Vector3(d.z, 0, -d.x)
-			var k := "_%d_%d" % [floori(a.x / 300), floori(a.z / 300)]
-			for layer in [["side", w / 2 + 3, 0.02 + w * 0.0004], ["road" if w > 8 else "lane", w / 2, 0.08 + w * 0.003]]:
-				var h: Vector3 = s * layer[1]
-				var y := Vector3(0, layer[2] + (segs.size() % 9) * 0.004, 0)
-				var e: Vector3 = d * (w / 2)
-				quad(layer[0] + k, a - e - h + y, a - e + h + y, b + e + h + y, b + e - h + y, Vector3.UP, 1, (l + w) / 12)
-			segs.append([a, d, l, w, str(r[1])])
+			var sg := [a, (b - a) / l, l, float(r[0]), str(r[1])]
+			segs.append(sg)
+			var k := cell(a.x, a.z)
+			if not roads.has(k): roads[k] = []
+			roads[k].append(sg)
 			if not links.has(key_of(a)): links[key_of(a)] = []
-			links[key_of(a)].append(segs[-1])
-			if w > 8:
-				for j in range(10, int(l), 22):
-					for side in [-1, 1]:
-						trees.append(a + d * j + s * side * (w / 2 + 2.5))
+			links[key_of(a)].append(sg)
 	for bl in data.b:
-		var h: float = bl[0]
-		var p: Array = bl[1]
-		var pts := PackedVector2Array()
-		for i in range(0, p.size(), 2): pts.append(Vector2(p[i], p[i + 1]))
-		if pts.size() < 3: continue
-		var k := "_%d_%d" % [floori(pts[0].x / 300), floori(pts[0].y / 300)]
-		var key := "wall%d%s" % [absi(int(pts[0].x)) % 4, k]
-		var cw := Geometry2D.is_polygon_clockwise(pts)
-		for i in pts.size():
-			var a := pts[i]
-			var b := pts[(i + 1) % pts.size()]
-			var e := (b - a).normalized()
-			var n := Vector3(e.y, 0, -e.x) * (-1.0 if cw else 1.0)
-			quad(key, Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(b.x, h, b.y), Vector3(a.x, h, a.y), n, maxf(1, roundf(a.distance_to(b) / 12)), h / 12.8)
-		var idx := Geometry2D.triangulate_polygon(pts)
-		for i in range(0, idx.size(), 3):
-			var q := []
-			for j in 3: q.append(Vector3(pts[idx[i + j]].x, h, pts[idx[i + j]].y))
-			tri("roof" + k, q[0], q[1], q[2], Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+		if bl[1].size() < 6: continue
+		var k := cell(bl[1][0], bl[1][1])
+		if not blocks.has(k): blocks[k] = []
+		blocks[k].append(bl)
 	var asphalt := func(lines: bool):
 		return paint(128, 128, func(img: Image):
 			img.fill(Color("47484c"))
@@ -126,7 +114,7 @@ func build_world() -> void:
 				img.fill_rect(Rect2i(62, 0, 4, 128), Color("f2c230"))
 				img.fill_rect(Rect2i(33, 0, 2, 64), Color.WHITE)
 				img.fill_rect(Rect2i(93, 0, 2, 64), Color.WHITE))
-	var mats := {"road": mat(Color.WHITE, asphalt.call(true)), "lane": mat(Color.WHITE, asphalt.call(false)), "side": mat(Color("bdb6a8")), "roof": mat(Color("9a4a38"))}
+	mats = {"road": mat(Color.WHITE, asphalt.call(true)), "lane": mat(Color.WHITE, asphalt.call(false)), "side": mat(Color("bdb6a8")), "roof": mat(Color("9a4a38"))}
 	var colors := ["e8dcc0", "d59c74", "f0eee8", "b9ccd4"]
 	for i in 4:
 		mats["wall%d" % i] = mat(Color.WHITE, paint(128, 128, func(img: Image):
@@ -137,41 +125,110 @@ func build_world() -> void:
 					img.fill_rect(Rect2i(x * 32 + 7, y * 32 + 5, 18, 22), Color.WHITE)
 					img.fill_rect(Rect2i(x * 32 + 9, y * 32 + 7, 14, 18), Color("2d4a66"))
 					img.fill_rect(Rect2i(x * 32 + 15, y * 32 + 7, 2, 18), Color.WHITE)))
-	for key in tools:
-		var mi := MeshInstance3D.new()
-		mi.mesh = tools[key].commit()
-		mi.material_override = mats[key.get_slice("_", 0)]
-		add_child(mi)
-		if key.begins_with("wall"): mi.create_trimesh_collision()
-	var crown := SphereMesh.new()
 	crown.radius = 2.0
 	crown.height = 3.6
 	crown.radial_segments = 8
 	crown.rings = 4
-	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.15
 	trunk.bottom_radius = 0.25
 	trunk.height = 3.0
 	trunk.radial_segments = 6
-	var chunks := {}
-	for t in trees:
-		var k := Vector2i(floori(t.x / 200), floori(t.z / 200))
-		if not chunks.has(k): chunks[k] = []
-		chunks[k].append(t)
-	for k in chunks:
+
+func load_chunk(c: Vector2i) -> Node3D:
+	var root := Node3D.new()
+	add_child(root)
+	tools = {}
+	var trees: Array[Vector3] = []
+	var n := 0
+	for sg in roads.get(c, []):
+		var a: Vector3 = sg[0]
+		var d: Vector3 = sg[1]
+		var l: float = sg[2]
+		var w: float = sg[3]
+		var b := a + d * l
+		var side := Vector3(d.z, 0, -d.x)
+		n += 1
+		for layer in [["side", w / 2 + 3, 0.02 + w * 0.0004], ["road" if w > 8 else "lane", w / 2, 0.08 + w * 0.003]]:
+			var h: Vector3 = side * layer[1]
+			var y := Vector3(0, layer[2] + (n % 9) * 0.004, 0)
+			var e: Vector3 = d * (w / 2)
+			quad(layer[0], a - e - h + y, a - e + h + y, b + e + h + y, b + e - h + y, Vector3.UP, 1, (l + w) / 12)
+		if w > 8:
+			for j in range(10, int(l), 24):
+				for k in [-1, 1]: trees.append(a + d * j + side * k * (w / 2 + 2.5))
+	for bl in blocks.get(c, []):
+		var h: float = bl[0]
+		var p: Array = bl[1]
+		var pts := PackedVector2Array()
+		for i in range(0, p.size(), 2): pts.append(Vector2(p[i], p[i + 1]))
+		var key := "wall%d" % (absi(int(pts[0].x)) % 4)
+		var cw := Geometry2D.is_polygon_clockwise(pts)
+		for i in pts.size():
+			var a := pts[i]
+			var b := pts[(i + 1) % pts.size()]
+			var e := (b - a).normalized()
+			var nn := Vector3(e.y, 0, -e.x) * (-1.0 if cw else 1.0)
+			quad(key, Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(b.x, h, b.y), Vector3(a.x, h, a.y), nn, maxf(1, roundf(a.distance_to(b) / 12)), h / 12.8)
+		var idx := Geometry2D.triangulate_polygon(pts)
+		for i in range(0, idx.size(), 3):
+			var q := []
+			for j in 3: q.append(Vector3(pts[idx[i + j]].x, h, pts[idx[i + j]].y))
+			tri("roof", q[0], q[1], q[2], Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+	for key in tools:
+		var mi := MeshInstance3D.new()
+		mi.mesh = tools[key].commit()
+		mi.material_override = mats[key]
+		root.add_child(mi)
+		if key.begins_with("wall"): mi.create_trimesh_collision()
+	if trees.size():
 		for part in [[crown, 4.2, Color("3f7a2c")], [trunk, 1.5, Color("5b3f28")]]:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = part[0]
-			mm.instance_count = chunks[k].size()
-			var origin := Vector3(k.x * 200 + 100, 0, k.y * 200 + 100)
-			for i in chunks[k].size():
-				mm.set_instance_transform(i, Transform3D(Basis(), chunks[k][i] - origin + Vector3(0, part[1], 0)))
+			mm.instance_count = trees.size()
+			var origin := Vector3((c.x + 0.5) * CH, 0, (c.y + 0.5) * CH)
+			for i in trees.size():
+				mm.set_instance_transform(i, Transform3D(Basis(), trees[i] - origin + Vector3(0, part[1], 0)))
 			var node := MultiMeshInstance3D.new()
 			node.multimesh = mm
 			node.material_override = mat(part[2])
 			node.position = origin
-			add_child(node)
+			root.add_child(node)
+	return root
+
+# har kadrda ko'pi bilan bitta bo'lak: qotib qolmaydi
+func stream(at: Vector3, all := false) -> void:
+	var c := cell(at.x, at.z)
+	for r in 3:
+		for x in range(-r, r + 1):
+			for y in range(-r, r + 1):
+				var k := c + Vector2i(x, y)
+				if not loaded.has(k):
+					loaded[k] = load_chunk(k)
+					if not all: return
+	for k in loaded.keys():
+		if maxi(absi(k.x - c.x), absi(k.y - c.y)) > 3:
+			loaded[k].queue_free()
+			loaded.erase(k)
+			return
+
+func nearby(at: Vector3, r: int) -> Array:
+	var out := []
+	var c := cell(at.x, at.z)
+	for x in range(-r, r + 1):
+		for y in range(-r, r + 1): out.append_array(roads.get(c + Vector2i(x, y), []))
+	return out
+
+# tayyor 3D mashinalar (mcfletch/blender-vehicles, CC0)
+func make_car(n: String, hi: bool) -> Node3D:
+	var holder := Node3D.new()
+	var m: Node3D = load("res://cars/%s%s.glb" % [n, "" if hi else "_lo"]).instantiate()
+	m.rotation.y = PI
+	holder.add_child(m)
+	holder.set_meta("name", n)
+	holder.set_meta("hi", hi)
+	add_child(holder)
+	return holder
 
 func box(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> void:
 	var mi := MeshInstance3D.new()
@@ -191,32 +248,6 @@ func add_box(st: SurfaceTool, size: Vector3, pos: Vector3, c: Color) -> void:
 		st.set_color(c)
 		st.set_normal(a[Mesh.ARRAY_NORMAL][i])
 		st.add_vertex(a[Mesh.ARRAY_VERTEX][i] + pos)
-
-func tajik_car(kind: int) -> Node3D:
-	var spec: Array = [["e8e4da", 4.1, 0.6, 0.6, "Жигули"], ["b9bec4", 4.4, 0.55, 0.55, "Нексия"], ["15171a", 4.8, 0.6, 0.55, "Camry"], ["f4f4f4", 3.5, 0.75, 0.9, "Дамас"]][kind]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var paint_c := Color(spec[0])
-	var l: float = spec[1]
-	var cab: float = l * (0.9 if kind == 3 else 0.5)
-	add_box(st, Vector3(1.8, spec[2], l), Vector3(0, 0.75, 0), paint_c)
-	add_box(st, Vector3(1.6, spec[3], cab), Vector3(0, 0.75 + (spec[2] + spec[3]) / 2, -0.2), Color("1a2a3a"))
-	add_box(st, Vector3(1.65, 0.1, cab * 0.9), Vector3(0, 0.8 + spec[2] / 2 + spec[3], -0.2), paint_c)
-	for x in [-0.9, 0.9]:
-		for z in [-0.32, 0.32]:
-			add_box(st, Vector3(0.3, 0.7, 0.7), Vector3(x, 0.38, z * l), Color("151515"))
-	for x in [-0.6, 0.6]:
-		add_box(st, Vector3(0.35, 0.18, 0.06), Vector3(x, 0.8, l / 2), Color("ffffcc"))
-		add_box(st, Vector3(0.35, 0.18, 0.06), Vector3(x, 0.8, -l / 2), Color("aa0000"))
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	var m := mat(Color.WHITE, null, 0.35)
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	mi.material_override = m
-	mi.set_meta("name", spec[4])
-	add_child(mi)
-	return mi
 
 func human(n: String) -> Dictionary:
 	var root := Node3D.new()
@@ -277,11 +308,13 @@ func key_of(p: Vector3) -> Vector2i:
 	return Vector2i(roundi(p.x), roundi(p.z))
 
 func random_near(minimum: float, maximum: float) -> Array:
-	for i in 300:
-		var s: Array = segs.pick_random()
+	var pool := nearby(car.position, int(maximum / CH) + 1)
+	if pool.is_empty(): pool = segs
+	for i in 60:
+		var s: Array = pool.pick_random()
 		var d: float = s[0].distance_to(car.position)
 		if d > minimum and d < maximum: return s
-	return segs.pick_random()
+	return pool.pick_random()
 
 func advance(t: Dictionary, dt: float) -> Vector3:
 	t.d += t.v * dt
@@ -341,22 +374,39 @@ func use_door() -> void:
 		parked.append(old)
 		if found >= 0:
 			traffic.remove_at(found)
-			spawn_car(randi() % 4, 200, 350)
+			spawn_car(randi(), 200, 350)
 		else:
 			parked.erase(best)
 		car.global_position = best.global_position
 		yaw = best.rotation.y
+		if best.has_meta("hi") and not best.get_meta("hi"):
+			var full := make_car(best.get_meta("name"), true)
+			best.queue_free()
+			best = full
 		car.rotation.y = yaw
 		remove_child(best)
 		car.add_child(best)
 		best.transform = Transform3D()
 		vehicle = best
+		set_wheels()
 	foot = false
 	hero.node.visible = false
 
+func set_wheels() -> void:
+	if vehicle == w124:
+		wheels = w124.wheels
+		fronts = w124.fronts
+		return
+	wheels = []
+	fronts = []
+	for n in vehicle.find_children("*wheel*", "Node3D", true, false):
+		if n.name.ends_with("steer"): 
+			if "front" in n.name: fronts.append(n)
+		else: wheels.append(n)
+
 func spawn_car(kind: int, a: float, b: float) -> void:
 	var s := random_near(a, b)
-	traffic.append({"node": tajik_car(kind), "s": s, "d": randf() * s[2], "v": randf_range(7, 12)})
+	traffic.append({"node": make_car(CARS[kind % CARS.size()], false), "s": s, "d": randf() * s[2], "v": randf_range(7, 12)})
 
 func new_job() -> void:
 	var s := random_near(150, 600)
@@ -374,7 +424,7 @@ func draw_map() -> void:
 	var heading := hero_yaw if foot else yaw
 	var turn := func(p: Vector3) -> Vector2: return Vector2(p.x - at.x, p.z - at.z).rotated(heading - PI) * 0.45
 	var lines := PackedVector2Array()
-	for s in segs:
+	for s in nearby(at, 1):
 		if absf(s[0].x - at.x) < 130 and absf(s[0].z - at.z) < 130:
 			var a: Vector2 = turn.call(s[0])
 			var b: Vector2 = turn.call(s[0] + s[1] * s[2])
@@ -437,7 +487,7 @@ func _ready() -> void:
 	sun.rotation_degrees = Vector3(-50, 30, 0)
 	add_child(sun)
 	var start: Array = []
-	for s in segs:
+	for s in nearby(Vector3.ZERO, 2):
 		if s[3] > 10 and s[2] > 20 and (start.is_empty() or s[0].length() < start[0].length()): start = s
 	car = CharacterBody3D.new()
 	car.motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
@@ -456,7 +506,9 @@ func _ready() -> void:
 	car.position = start[0] + Vector3(d.z, 0, -d.x) * 3
 	yaw = atan2(d.x, d.z)
 	vehicle = model
-	for i in 10: spawn_car(i % 4, 20, 250)
+	fronts = w124.fronts
+	stream(car.position, true)
+	for i in 7: spawn_car(i, 20, 250)
 	var names := ["Male_Adult_01", "Female_Adult_01", "Male_Adult_05", "Female_Adult_04"]
 	for i in 8:
 		var p := human(names[i % 4])
@@ -484,22 +536,22 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var size := get_viewport().get_visible_rect().size
-	button("◀", "left", Vector2(90, size.y - 90), 62, layer)
-	button("▶", "right", Vector2(230, size.y - 90), 62, layer)
-	button("GAZ", "gas", Vector2(size.x - 90, size.y - 100), 70, layer)
-	button("TOR", "brake", Vector2(size.x - 240, size.y - 80), 60, layer)
-	var gb := button("D/R", "gear", Vector2(size.x - 70, size.y - 240), 44, layer)
+	var W := size.x
+	var H := size.y
+	button("◀", "left", Vector2(95, H - 90), 66, layer)
+	button("▶", "right", Vector2(245, H - 90), 66, layer)
+	button("GAZ", "gas", Vector2(W - 95, H - 100), 74, layer)
+	button("TOR", "brake", Vector2(W - 260, H - 80), 62, layer)
+	var gb := button("D/R", "gear", Vector2(W - 75, H - 235), 42, layer)
 	gb.pressed.connect(func():
 		if absf(v) < 1: gear = -gear)
-	button("TUN", "night", Vector2(size.x - 180, size.y - 240), 44, layer).pressed.connect(toggle_night)
-	button("ESHIK", "door", Vector2(size.x - 290, size.y - 190), 44, layer).pressed.connect(use_door)
-	button("BIIP", "horn", Vector2(90, size.y - 220), 40, layer).pressed.connect(horn)
+	button("ESHIK", "door", Vector2(W - 180, H - 205), 42, layer).pressed.connect(use_door)
+	button("BIIP", "horn", Vector2(95, H - 215), 38, layer).pressed.connect(horn)
+	button("FARA", "lamp", Vector2(W - 60, 210), 34, layer).pressed.connect(func(): lights = not lights)
+	button("TUN", "night", Vector2(W - 140, 210), 34, layer).pressed.connect(toggle_night)
 	map.position = Vector2(size.x - 170, 16)
 	map.draw.connect(draw_map)
 	layer.add_child(map)
-	var top := [["4 ESH", func(): toggle("d", ["door_fL", "door_fR", "door_rL", "door_rR"])], ["KAPOT", func(): toggle("h", ["hood"])], ["YUK", func(): toggle("t", ["trunk"])], ["FARA", func(): lights = not lights], ["⇦", func(): blink = 0 if blink == -1 else -1], ["⇨", func(): blink = 0 if blink == 1 else 1], ["SIFAT", set_quality]]
-	for i in top.size():
-		button(top[i][0], "top%d" % i, Vector2(size.x / 2 - 234 + i * 78, 140), 34, layer).pressed.connect(top[i][1])
 	head.position = Vector3(0, 0.8, 2.4)
 	head.rotation = Vector3(-0.08, PI, 0)
 	head.spot_range = 45
@@ -538,9 +590,10 @@ func _physics_process(dt: float) -> void:
 	car.velocity = Vector3(sin(yaw), 0, cos(yaw)) * v
 	if car.move_and_slide(): v *= 0.9
 	car.position.y = 0
-	for w in (wheels if vehicle.is_ancestor_of(wheels[0]) else []): w.rotate_object_local(Vector3.RIGHT, -v * dt / 0.36)
+	for w in wheels: w.rotate_object_local(Vector3.RIGHT, -v * dt / 0.36)
 
 func _process(dt: float) -> void:
+	stream(hero.node.position if foot else car.position)
 	var at: Vector3 = hero.node.position if foot else car.position
 	for t in traffic:
 		var old_d: float = t.d
@@ -586,7 +639,7 @@ func _process(dt: float) -> void:
 	w124.glow("tail", lights or Input.is_action_pressed("brake"))
 	w124.glow("indL", blink == -1 and flash)
 	w124.glow("indR", blink == 1 and flash)
-	for p in w124.fronts: p.rotation.y = steer
+	for p in fronts: p.rotation.y = steer
 	if absf(v) > 2 and opened.values().has(true):
 		opened.clear()
 		w124.swing(w124.parts.keys(), false)
@@ -605,5 +658,6 @@ func _process(dt: float) -> void:
 			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT") + ".foot.png")
 			hero.node.position = traffic[0].node.position + Vector3(1.5, 0, 0)
 			use_door()
-			print("entered ", not foot, " ", vehicle.get_meta("name", "Ferrari"))
+			print("entered ", not foot, " ", vehicle.get_meta("name", "?"), " wheels ", wheels.size(), " chunks ", loaded.size())
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT") + ".car.png")
 			get_tree().quit()
