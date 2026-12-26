@@ -8,6 +8,7 @@ var hud := Label.new()
 var wheels := []
 var extras
 var fx
+var police
 var fronts := []
 var segs := []
 var traffic := []
@@ -467,6 +468,7 @@ func draw_map() -> void:
 		if ra.length() < 74 and rb.length() < 74: map.draw_line(c + ra, c + rb, Color("35ff9a"), 4.0)
 	map.draw_circle(c + turn.call(ring.position).limit_length(68), 6, Color("35ff9a"))
 	map.draw_circle(c, 5, Color.RED)
+	if police and police.cop: map.draw_circle(c + turn.call(police.cop.position).limit_length(68), 6, Color("3b82f6"))
 
 func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasLayer) -> TouchScreenButton:
 	if not InputMap.has_action(action): InputMap.add_action(action)
@@ -612,6 +614,9 @@ func _ready() -> void:
 	map.draw.connect(draw_map)
 	layer.add_child(map)
 	extras.start()
+	police = preload("res://police.gd").new()
+	add_child(police)
+	police.setup(self)
 	head.position = Vector3(0, 0.8, 2.4)
 	head.rotation = Vector3(-0.08, PI, 0)
 	head.spot_range = 45
@@ -669,6 +674,7 @@ func _process(dt: float) -> void:
 				fx.cool = 0.0
 				fx.dent(vehicle, mid, absf(v))
 				v = -v * 0.3
+				police.wanted("Avariya qildingiz.")
 			continue
 		t.node.position = pos
 		if pos.distance_to(at) > 420:

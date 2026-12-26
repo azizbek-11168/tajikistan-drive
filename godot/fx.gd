@@ -108,6 +108,7 @@ func drive(dt: float) -> void:
 	var hit: Variant = body_hit(next, g.yaw)
 	if hit != null and body_hit(car.position, car.rotation.y) == null:
 		if absf(g.v) > 3: dent(g.vehicle, hit, absf(g.v))
+		if absf(g.v) > 12: g.police.wanted("Binoga urildingiz.")
 		g.v = -g.v * 0.25
 		g.yaw = car.rotation.y
 	else:
