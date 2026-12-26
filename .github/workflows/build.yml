@@ -15,7 +15,7 @@ jobs:
           cd app/src/main/assets; mkdir -p draco
           N=https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js
           G=https://raw.githubusercontent.com/mrdoob/three.js/r128/examples
-          curl -fLO $N/loaders/GLTFLoader.js -O $N/loaders/DRACOLoader.js -O $N/utils/SkeletonUtils.js -O $G/models/gltf/ferrari.glb
+          curl -fLO $N/loaders/GLTFLoader.js -O $N/loaders/DRACOLoader.js -O $N/utils/SkeletonUtils.js
           curl -fL $N/libs/draco/gltf/draco_decoder.js -o draco/draco_decoder.js
       - run: echo "$KS" | base64 -d > app/release.keystore
         env: { KS: "${{ secrets.KEYSTORE_B64 }}" }
