@@ -96,24 +96,60 @@ func add_wall(c: Vector2i, pts: PackedVector2Array) -> void:
 	if not walls.has(c): walls[c] = []
 	walls[c].append([r, pts])
 
-func body_hit(pos: Vector3, yaw: float) -> Variant:
-	var basis := Basis(Vector3.UP, yaw)
-	for o in [Vector3(0.95, 0, 2.3), Vector3(-0.95, 0, 2.3), Vector3(0.95, 0, -2.3), Vector3(-0.95, 0, -2.3), Vector3(0, 0, 2.4), Vector3(0, 0, -2.4), Vector3(1, 0, 0), Vector3(-1, 0, 0)]:
-		if solid(pos + basis * o): return pos + basis * o
+# mashina atrofidagi binolarni bir marta yig'ib olamiz
+func around(pos: Vector3, r: float) -> Array:
+	var c: Vector2i = g.cell(pos.x, pos.z)
+	var area := Rect2(pos.x - r, pos.z - r, r * 2, r * 2)
+	var out := []
+	for x in [-1, 0, 1]:
+		for y in [-1, 0, 1]:
+			for w in walls.get(c + Vector2i(x, y), []):
+				if w[0].intersects(area): out.append(w[1])
+	return out
+
+# kuzov to'rtburchagi bino shakli bilan kesishsa, tegish nuqtasini qaytaradi
+func touching(pos: Vector3, yaw: float, near: Array) -> Variant:
+	var b := Basis(Vector3.UP, yaw)
+	var body := PackedVector2Array()
+	for o in [Vector3(0.95, 0, 2.4), Vector3(-0.95, 0, 2.4), Vector3(-0.95, 0, -2.4), Vector3(0.95, 0, -2.4)]:
+		var p: Vector3 = pos + b * o
+		body.append(Vector2(p.x, p.z))
+	for poly in near:
+		var cross := Geometry2D.intersect_polygons(body, poly)
+		if cross.size():
+			var q: Vector2 = cross[0][0]
+			return Vector3(q.x, 0, q.y)
 	return null
+
+func unstick(pos: Vector3, yaw: float) -> Vector3:
+	for r in range(1, 40):
+		for a in 16:
+			var p := pos + Vector3(cos(a * TAU / 16), 0, sin(a * TAU / 16)) * r
+			if touching(p, yaw, around(p, 4)) == null: return p
+	return pos
 
 func drive(dt: float) -> void:
 	var car: Node3D = g.car
-	var next: Vector3 = car.position + Vector3(sin(g.yaw), 0, cos(g.yaw)) * g.v * dt
-	var hit: Variant = body_hit(next, g.yaw)
-	if hit != null and body_hit(car.position, car.rotation.y) == null:
-		if absf(g.v) > 3: dent(g.vehicle, hit, absf(g.v))
-		if absf(g.v) > 12: g.police.wanted("Binoga urildingiz.")
-		g.v = -g.v * 0.25
-		g.yaw = car.rotation.y
-	else:
-		car.position = Vector3(next.x, 0, next.z)
-		car.rotation.y = g.yaw
+	var near := around(car.position, 6 + absf(g.v) * dt)
+	if touching(car.position, car.rotation.y, near) != null:
+		car.position = unstick(car.position, car.rotation.y)
+		near = around(car.position, 6 + absf(g.v) * dt)
+	var steps := maxi(1, ceili(absf(g.v) * dt / 0.4))
+	for i in steps:
+		var next: Vector3 = car.position + Vector3(sin(g.yaw), 0, cos(g.yaw)) * g.v * dt / steps
+		var hit: Variant = touching(next, g.yaw, near)
+		if hit == null:
+			car.position = next
+			car.rotation.y = g.yaw
+		elif touching(next, car.rotation.y, near) == null:
+			car.position = next
+			g.yaw = car.rotation.y
+		else:
+			if absf(g.v) > 3: dent(g.vehicle, hit, absf(g.v))
+			if absf(g.v) > 12: g.police.wanted("Binoga urildingiz.")
+			g.v = -g.v * 0.25
+			g.yaw = car.rotation.y
+			break
 
 # pachaqlanish: zarba joyiga yaqin nuqtalar ichkariga bosiladi
 func dent(node: Node3D, at: Vector3, speed: float) -> void:

@@ -60,10 +60,12 @@ func decorate(root: Node3D, c: Vector2i) -> void:
 				if not used.any(func(u): return u.distance_to(q) < 16) and not on_road(p, c):
 					used.append(q)
 					var yw := atan2(-side.x * k, -side.z * k)
-					put.call("building_%s_withoutBase" % "ABCDEFGH"[randi() % 8], p, yw, 5.0)
+					var kind: String = "building_%s_withoutBase" % "ABCDEFGH"[randi() % 8]
+					put.call(kind, p, yw, 5.0)
+					var bb := mesh_of(kind).get_aabb()
 					var fp := PackedVector2Array()
-					for corner in [Vector3(-5, 0, -5), Vector3(5, 0, -5), Vector3(5, 0, 5), Vector3(-5, 0, 5)]:
-						var cp: Vector3 = p + Basis(Vector3.UP, yw) * corner
+					for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+						var cp: Vector3 = p + Basis(Vector3.UP, yw) * (Vector3(bb.position.x + bb.size.x * corner.x, 0, bb.position.z + bb.size.z * corner.y) * 5.0)
 						fp.append(Vector2(cp.x, cp.z))
 					g.fx.add_wall(c, fp)
 					if randf() < 0.3:
@@ -181,6 +183,11 @@ func menu() -> void:
 		quality = (quality + 1) % 3
 		apply()
 		menu())
+
+func say_car(n: String, s: Array) -> void:
+	g.more.info.text = "%s: %d km/h, kuch %d" % [n, int(s[1] * 3.6), int(s[0] * 10)]
+	get_tree().create_timer(3.0).timeout.connect(func():
+		if g.more.mode == "": g.more.info.text = "")
 
 func garage() -> void:
 	var b := open("GARAJ")

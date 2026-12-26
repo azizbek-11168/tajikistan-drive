@@ -10,6 +10,7 @@ var extras
 var fx
 var police
 var more
+var drive_car
 var fronts := []
 var segs := []
 var traffic := []
@@ -621,6 +622,9 @@ func _ready() -> void:
 	more = preload("res://more.gd").new()
 	add_child(more)
 	more.setup(self)
+	drive_car = preload("res://car.gd").new()
+	add_child(drive_car)
+	drive_car.setup(self)
 	head.position = Vector3(0, 0.8, 2.4)
 	head.rotation = Vector3(-0.08, PI, 0)
 	head.spot_range = 45
@@ -650,11 +654,12 @@ func _physics_process(dt: float) -> void:
 		hero.ph += absf(go) * dt * 2.6
 		walk_pose(hero, go != 0)
 		return
-	if Input.is_action_pressed("gas"): v += gear * (10.0 * (1 - absf(v) / 50) if gear > 0 else 4.0 * (1 - absf(v) / 9)) * dt
-	v = move_toward(v, 0.0, (16.0 if Input.is_action_pressed("brake") else 0.8) * dt)
+	var sp: Array = drive_car.spec()
+	if Input.is_action_pressed("gas"): v += gear * (sp[0] * (1 - pow(absf(v) / sp[1], 2)) if gear > 0 else 4.0 * (1 - absf(v) / 9)) * dt
+	v = move_toward(v, 0.0, (sp[2] if Input.is_action_pressed("brake") else 0.5 + v * v * 0.0006) * dt)
 	var want := Input.get_axis("right", "left") * 0.55 / (1 + absf(v) * 0.06)
 	steer = lerpf(steer, want, minf(1, dt * 6))
-	var rate := v * tan(steer) / 2.7
+	var rate := v * tan(steer) / float(drive_car.spec()[3])
 	var limit := 9.0 / maxf(1, absf(v))
 	yaw += clampf(rate, -limit, limit) * dt
 	car.rotation.y = yaw
@@ -702,7 +707,6 @@ func _process(dt: float) -> void:
 		if riding: money += 100
 		riding = not riding
 		new_job()
-	engine.pitch_scale = 0.7 + fmod(absf(v), 12.0) / 10.0 + absf(v) / 60.0
 	engine.volume_db = -60 if foot else -18
 	var h := hero_yaw if foot else yaw
 	var f := Vector3(sin(h), 0, cos(h))
