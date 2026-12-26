@@ -29,6 +29,13 @@ var map := Control.new()
 var engine: AudioStreamPlayer
 var beep: AudioStreamPlayer
 var slow := 0.0
+var w124: Node3D
+var opened := {}
+var lights := false
+var blink := 0
+var clock := 0.0
+var quality := 1
+var head := SpotLight3D.new()
 
 func mat(c: Color, tex: Texture2D = null, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -286,7 +293,21 @@ func advance(t: Dictionary, dt: float) -> Vector3:
 	t.node.rotation.y = atan2(d.x, d.z)
 	return t.s[0] + d * t.d - Vector3(d.z, 0, -d.x) * (t.s[3] / 2 + 1.3 if t.has("sk") else minf(3.0, t.s[3] / 4))
 
+func toggle(key: String, names: Array) -> void:
+	if vehicle != w124 or absf(v) > 1 or foot: return
+	opened[key] = not opened.get(key, false)
+	w124.swing(names, opened[key])
+
+func set_quality() -> void:
+	quality = (quality + 1) % 3
+	cam.far = [220, 330, 500][quality]
+	env.fog_depth_end = cam.far - 10
+	Engine.max_fps = [30, 60, 60][quality]
+
 func use_door() -> void:
+	if vehicle == w124 and absf(v) <= 1:
+		w124.swing(["door_fL"], true)
+		get_tree().create_timer(0.9).timeout.connect(func(): w124.swing(["door_fL"], false))
 	if not foot:
 		if absf(v) > 1: return
 		foot = true
@@ -381,7 +402,7 @@ func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasL
 	b.add_child(bg)
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 28)
+	l.add_theme_font_size_override("font_size", 18 if r < 36 else 28)
 	l.size = Vector2(r, r) * 2
 	l.position = -Vector2(r, r)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -426,17 +447,10 @@ func _ready() -> void:
 	cs.shape = bs
 	cs.position.y = 0.8
 	car.add_child(cs)
-	var model: Node3D = load("res://car.glb").instantiate()
-	model.rotation.y = PI
-	car.add_child(model)
-	var body = model.find_child("body", true, false)
-	if body:
-		var red := mat(Color("c4101c"), null, 0.25)
-		red.metallic = 0.6
-		body.material_override = red
-	for n in ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"]:
-		var w = model.find_child(n, true, false)
-		if w: wheels.append(w)
+	w124 = preload("res://w124.gd").new()
+	car.add_child(w124)
+	wheels = w124.wheels
+	var model: Node3D = w124
 	add_child(car)
 	var d: Vector3 = start[1]
 	car.position = start[0] + Vector3(d.z, 0, -d.x) * 3
@@ -483,6 +497,15 @@ func _ready() -> void:
 	map.position = Vector2(size.x - 170, 16)
 	map.draw.connect(draw_map)
 	layer.add_child(map)
+	var top := [["4 ESH", func(): toggle("d", ["door_fL", "door_fR", "door_rL", "door_rR"])], ["KAPOT", func(): toggle("h", ["hood"])], ["YUK", func(): toggle("t", ["trunk"])], ["FARA", func(): lights = not lights], ["⇦", func(): blink = 0 if blink == -1 else -1], ["⇨", func(): blink = 0 if blink == 1 else 1], ["SIFAT", set_quality]]
+	for i in top.size():
+		button(top[i][0], "top%d" % i, Vector2(size.x / 2 - 234 + i * 78, 140), 34, layer).pressed.connect(top[i][1])
+	head.position = Vector3(0, 0.8, 2.4)
+	head.rotation = Vector3(-0.08, PI, 0)
+	head.spot_range = 45
+	head.spot_angle = 35
+	head.light_energy = 4
+	car.add_child(head)
 	hud.position = Vector2(24, 18)
 	hud.add_theme_font_size_override("font_size", 30)
 	hud.add_theme_constant_override("outline_size", 8)
@@ -556,6 +579,17 @@ func _process(dt: float) -> void:
 	var back := 4.0 if foot else 8.0
 	cam.position = cam.position.lerp(at - f * back + Vector3(0, 2.5 if foot else 3.5, 0), 1 - pow(0.004, dt))
 	cam.look_at(at + f * 6 + Vector3(0, 1, 0))
+	clock += dt
+	var flash := fmod(clock, 0.8) < 0.4
+	head.visible = lights and vehicle == w124
+	w124.glow("head", lights)
+	w124.glow("tail", lights or Input.is_action_pressed("brake"))
+	w124.glow("indL", blink == -1 and flash)
+	w124.glow("indR", blink == 1 and flash)
+	for p in w124.fronts: p.rotation.y = steer
+	if absf(v) > 2 and opened.values().has(true):
+		opened.clear()
+		w124.swing(w124.parts.keys(), false)
 	slow += dt
 	if slow > 0.2:
 		slow = 0.0
