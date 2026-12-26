@@ -15,6 +15,20 @@ var yaw := 0.0
 var gear := 1
 var night := false
 var frames := 0
+var links := {}
+var people := []
+var parked := []
+var hero: Dictionary
+var vehicle: Node3D
+var foot := false
+var hero_yaw := 0.0
+var riding := false
+var money := 0
+var ring := MeshInstance3D.new()
+var map := Control.new()
+var engine: AudioStreamPlayer
+var beep: AudioStreamPlayer
+var slow := 0.0
 
 func mat(c: Color, tex: Texture2D = null, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -62,13 +76,15 @@ func build_world() -> void:
 			if l < 1: continue
 			var d := (b - a) / l
 			var s := Vector3(d.z, 0, -d.x)
-			var k := "_%d_%d" % [floori(a.x / 200), floori(a.z / 200)]
+			var k := "_%d_%d" % [floori(a.x / 300), floori(a.z / 300)]
 			for layer in [["side", w / 2 + 3, 0.02 + w * 0.0004], ["road" if w > 8 else "lane", w / 2, 0.08 + w * 0.003]]:
 				var h: Vector3 = s * layer[1]
-				var y := Vector3(0, layer[2], 0)
+				var y := Vector3(0, layer[2] + (segs.size() % 9) * 0.004, 0)
 				var e: Vector3 = d * (w / 2)
 				quad(layer[0] + k, a - e - h + y, a - e + h + y, b + e + h + y, b + e - h + y, Vector3.UP, 1, (l + w) / 12)
 			segs.append([a, d, l, w, str(r[1])])
+			if not links.has(key_of(a)): links[key_of(a)] = []
+			links[key_of(a)].append(segs[-1])
 			if w > 8:
 				for j in range(10, int(l), 22):
 					for side in [-1, 1]:
@@ -79,7 +95,7 @@ func build_world() -> void:
 		var pts := PackedVector2Array()
 		for i in range(0, p.size(), 2): pts.append(Vector2(p[i], p[i + 1]))
 		if pts.size() < 3: continue
-		var k := "_%d_%d" % [floori(pts[0].x / 200), floori(pts[0].y / 200)]
+		var k := "_%d_%d" % [floori(pts[0].x / 300), floori(pts[0].y / 300)]
 		var key := "wall%d%s" % [absi(int(pts[0].x)) % 4, k]
 		var cw := Geometry2D.is_polygon_clockwise(pts)
 		for i in pts.size():
@@ -118,7 +134,6 @@ func build_world() -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = tools[key].commit()
 		mi.material_override = mats[key.get_slice("_", 0)]
-		mi.visibility_range_end = 700
 		add_child(mi)
 		if key.begins_with("wall"): mi.create_trimesh_collision()
 	var crown := SphereMesh.new()
@@ -149,7 +164,6 @@ func build_world() -> void:
 			node.multimesh = mm
 			node.material_override = mat(part[2])
 			node.position = origin
-			node.visibility_range_end = 450
 			add_child(node)
 
 func box(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> void:
@@ -161,23 +175,194 @@ func box(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> void:
 	mi.position = pos
 	parent.add_child(mi)
 
+# har bir mashina bitta mesh: telefonga yengil
+func add_box(st: SurfaceTool, size: Vector3, pos: Vector3, c: Color) -> void:
+	var b := BoxMesh.new()
+	b.size = size
+	var a := b.surface_get_arrays(0)
+	for i in a[Mesh.ARRAY_INDEX]:
+		st.set_color(c)
+		st.set_normal(a[Mesh.ARRAY_NORMAL][i])
+		st.add_vertex(a[Mesh.ARRAY_VERTEX][i] + pos)
+
 func tajik_car(kind: int) -> Node3D:
-	# Jiguli, Nexia, Camry, Damas
-	var spec: Array = [["e8e4da", 4.1, 0.6, 0.6], ["b9bec4", 4.4, 0.55, 0.55], ["15171a", 4.8, 0.6, 0.55], ["f4f4f4", 3.5, 0.75, 0.9]][kind]
-	var n := Node3D.new()
-	var body := mat(Color(spec[0]), null, 0.3)
-	box(n, Vector3(1.8, spec[2], spec[1]), Vector3(0, 0.75, 0), body)
-	var cab: float = spec[1] * (0.9 if kind == 3 else 0.5)
-	box(n, Vector3(1.6, spec[3], cab), Vector3(0, 0.75 + (spec[2] + spec[3]) / 2, -0.2), mat(Color("1a2a3a"), null, 0.1))
-	box(n, Vector3(1.65, 0.1, cab * 0.9), Vector3(0, 0.8 + spec[2] / 2 + spec[3], -0.2), body)
+	var spec: Array = [["e8e4da", 4.1, 0.6, 0.6, "Жигули"], ["b9bec4", 4.4, 0.55, 0.55, "Нексия"], ["15171a", 4.8, 0.6, 0.55, "Camry"], ["f4f4f4", 3.5, 0.75, 0.9, "Дамас"]][kind]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var paint_c := Color(spec[0])
+	var l: float = spec[1]
+	var cab: float = l * (0.9 if kind == 3 else 0.5)
+	add_box(st, Vector3(1.8, spec[2], l), Vector3(0, 0.75, 0), paint_c)
+	add_box(st, Vector3(1.6, spec[3], cab), Vector3(0, 0.75 + (spec[2] + spec[3]) / 2, -0.2), Color("1a2a3a"))
+	add_box(st, Vector3(1.65, 0.1, cab * 0.9), Vector3(0, 0.8 + spec[2] / 2 + spec[3], -0.2), paint_c)
 	for x in [-0.9, 0.9]:
 		for z in [-0.32, 0.32]:
-			box(n, Vector3(0.3, 0.7, 0.7), Vector3(x, 0.38, z * spec[1]), mat(Color("151515")))
+			add_box(st, Vector3(0.3, 0.7, 0.7), Vector3(x, 0.38, z * l), Color("151515"))
 	for x in [-0.6, 0.6]:
-		box(n, Vector3(0.35, 0.18, 0.06), Vector3(x, 0.8, spec[1] / 2), mat(Color("ffffcc")))
-		box(n, Vector3(0.35, 0.18, 0.06), Vector3(x, 0.8, -spec[1] / 2), mat(Color("aa0000")))
-	add_child(n)
-	return n
+		add_box(st, Vector3(0.35, 0.18, 0.06), Vector3(x, 0.8, l / 2), Color("ffffcc"))
+		add_box(st, Vector3(0.35, 0.18, 0.06), Vector3(x, 0.8, -l / 2), Color("aa0000"))
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var m := mat(Color.WHITE, null, 0.35)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	mi.material_override = m
+	mi.set_meta("name", spec[4])
+	add_child(mi)
+	return mi
+
+func human(n: String) -> Dictionary:
+	var root := Node3D.new()
+	add_child(root)
+	var model: Node3D = load("res://people/%s.glb" % n).instantiate()
+	root.add_child(model)
+	var sk: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var part: String = mi.mesh.surface_get_material(i).resource_name.get_slice("_", 1)
+			var m := mat(Color.WHITE, load("res://people/%s_%s.%s" % [n, part, "png" if part == "opacity" else "jpg"]))
+			if part == "opacity":
+				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mi.set_surface_override_material(i, m)
+	var world := func(b: String) -> Vector3: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Bip01 " + b)).origin
+	var foot: float = world.call("L Foot").y
+	var k: float = 1.55 / (world.call("Head").y - foot)
+	model.scale *= k
+	model.position.y = 0.15 - foot * k
+	var local := func(i: int, dir: Vector3) -> Vector3: return ((sk.global_basis * sk.get_bone_global_pose(i).basis).orthonormalized().inverse() * dir).normalized()
+	for side in ["L", "R"]:
+		var u := sk.find_bone("Bip01 %s UpperArm" % side)
+		var d: Vector3 = (world.call(side + " Forearm") - world.call(side + " UpperArm")).normalized()
+		var to := Vector3(signf(d.x) * 0.14, -1, 0).normalized()
+		sk.set_bone_pose_rotation(u, sk.get_bone_pose_rotation(u) * Quaternion(local.call(u, d), local.call(u, to)))
+	var joints := []
+	for b in ["L Thigh", "R Thigh", "L Calf", "R Calf", "L UpperArm", "R UpperArm"]:
+		var i := sk.find_bone("Bip01 " + b)
+		joints.append([i, sk.get_bone_pose_rotation(i), local.call(i, Vector3.RIGHT)])
+	return {"node": root, "sk": sk, "j": joints, "ph": randf() * 6}
+
+func walk_pose(h: Dictionary, moving: bool) -> void:
+	var w := sin(h.ph) if moving else 0.0
+	var c := cos(h.ph) if moving else 0.0
+	var a := [-w * 0.45, w * 0.45, maxf(0, c) * 0.8, maxf(0, -c) * 0.8, w * 0.3, -w * 0.3]
+	for i in 6:
+		var j: Array = h.j[i]
+		h.sk.set_bone_pose_rotation(j[0], j[1] * Quaternion(j[2], a[i]))
+
+func tone(freq: float, loop: bool) -> AudioStreamPlayer:
+	var w := AudioStreamWAV.new()
+	var data := PackedByteArray()
+	for i in (11025 if loop else 5000):
+		data.append(int(fmod(i * freq / 22050.0, 1.0) * 80 - 40) & 255)
+	w.data = data
+	w.mix_rate = 22050
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_end = 11025
+	var p := AudioStreamPlayer.new()
+	p.stream = w
+	p.volume_db = -16
+	add_child(p)
+	return p
+
+func key_of(p: Vector3) -> Vector2i:
+	return Vector2i(roundi(p.x), roundi(p.z))
+
+func random_near(minimum: float, maximum: float) -> Array:
+	for i in 300:
+		var s: Array = segs.pick_random()
+		var d: float = s[0].distance_to(car.position)
+		if d > minimum and d < maximum: return s
+	return segs.pick_random()
+
+func advance(t: Dictionary, dt: float) -> Vector3:
+	t.d += t.v * dt
+	if t.d > t.s[2]:
+		var next: Array = links.get(key_of(t.s[0] + t.s[1] * t.s[2]), [])
+		t.s = next.pick_random() if next else random_near(150, 300)
+		t.d = 0.0
+	var d: Vector3 = t.s[1]
+	t.node.rotation.y = atan2(d.x, d.z)
+	return t.s[0] + d * t.d - Vector3(d.z, 0, -d.x) * (t.s[3] / 2 + 1.3 if t.has("sk") else minf(3.0, t.s[3] / 4))
+
+func use_door() -> void:
+	if not foot:
+		if absf(v) > 1: return
+		foot = true
+		v = 0.0
+		hero.node.position = car.position + Vector3(cos(yaw), 0, -sin(yaw)) * 1.9
+		hero_yaw = yaw
+		hero.node.visible = true
+		return
+	var best: Node3D = car
+	var found := -1
+	var dist: float = hero.node.position.distance_to(car.position)
+	for i in traffic.size():
+		var d: float = hero.node.position.distance_to(traffic[i].node.position)
+		if d < dist:
+			dist = d
+			found = i
+			best = traffic[i].node
+	for p in parked:
+		var d: float = hero.node.position.distance_to(p.position)
+		if d < dist:
+			dist = d
+			found = -2
+			best = p
+	if dist > 5: return
+	if best != car:
+		var old := vehicle
+		var where := car.global_transform
+		car.remove_child(old)
+		add_child(old)
+		old.global_transform = where
+		parked.append(old)
+		if found >= 0:
+			traffic.remove_at(found)
+			spawn_car(randi() % 4, 200, 350)
+		else:
+			parked.erase(best)
+		car.global_position = best.global_position
+		yaw = best.rotation.y
+		car.rotation.y = yaw
+		remove_child(best)
+		car.add_child(best)
+		best.transform = Transform3D()
+		vehicle = best
+	foot = false
+	hero.node.visible = false
+
+func spawn_car(kind: int, a: float, b: float) -> void:
+	var s := random_near(a, b)
+	traffic.append({"node": tajik_car(kind), "s": s, "d": randf() * s[2], "v": randf_range(7, 12)})
+
+func new_job() -> void:
+	var s := random_near(150, 600)
+	ring.position = s[0] + Vector3(0, 0.4, 0)
+
+func horn() -> void:
+	beep.play()
+	for p in people:
+		if p.node.position.distance_to(car.position) < 20: p.run = 3.0
+
+func draw_map() -> void:
+	var c := Vector2(75, 75)
+	var at: Vector3 = hero.node.position if foot else car.position
+	map.draw_circle(c, 75, Color(0.04, 0.1, 0.16, 0.8))
+	var heading := hero_yaw if foot else yaw
+	var turn := func(p: Vector3) -> Vector2: return Vector2(p.x - at.x, p.z - at.z).rotated(heading - PI) * 0.45
+	var lines := PackedVector2Array()
+	for s in segs:
+		if absf(s[0].x - at.x) < 130 and absf(s[0].z - at.z) < 130:
+			var a: Vector2 = turn.call(s[0])
+			var b: Vector2 = turn.call(s[0] + s[1] * s[2])
+			if a.length() < 74 and b.length() < 74:
+				lines.append(c + a)
+				lines.append(c + b)
+	if lines.size(): map.draw_multiline(lines, Color("cfd8e0"), 3.0)
+	map.draw_circle(c + turn.call(ring.position).limit_length(68), 6, Color("35ff9a"))
+	map.draw_circle(c, 5, Color.RED)
 
 func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasLayer) -> TouchScreenButton:
 	if not InputMap.has_action(action): InputMap.add_action(action)
@@ -222,7 +407,9 @@ func _ready() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.fog_enabled = true
 	env.fog_light_color = Color("cfe4f7")
-	env.fog_density = 0.0025
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 70
+	env.fog_depth_end = 320
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -254,12 +441,29 @@ func _ready() -> void:
 	var d: Vector3 = start[1]
 	car.position = start[0] + Vector3(d.z, 0, -d.x) * 3
 	yaw = atan2(d.x, d.z)
-	for i in 14:
-		var t := {"node": tajik_car(i % 4), "s": segs[randi() % segs.size()], "d": 0.0, "v": randf_range(7, 12)}
-		if i < 4: t.s = start
-		t.d = randf() * t.s[2]
-		traffic.append(t)
-	cam.far = 800
+	vehicle = model
+	for i in 10: spawn_car(i % 4, 20, 250)
+	var names := ["Male_Adult_01", "Female_Adult_01", "Male_Adult_05", "Female_Adult_04"]
+	for i in 8:
+		var p := human(names[i % 4])
+		var sg := random_near(5, 80)
+		p.merge({"s": sg, "d": randf() * sg[2], "v": randf_range(1.0, 1.5), "run": 0.0})
+		people.append(p)
+	hero = human(names[0])
+	hero.node.visible = false
+	var torus := TorusMesh.new()
+	torus.inner_radius = 3.0
+	torus.outer_radius = 3.6
+	ring.mesh = torus
+	var green := mat(Color("35ff9a"))
+	green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring.material_override = green
+	add_child(ring)
+	new_job()
+	engine = tone(70, true)
+	engine.play()
+	beep = tone(420, false)
+	cam.far = 330
 	cam.fov = 65
 	add_child(cam)
 	cam.position = car.position - d * 8 + Vector3(0, 3.5, 0)
@@ -274,6 +478,11 @@ func _ready() -> void:
 	gb.pressed.connect(func():
 		if absf(v) < 1: gear = -gear)
 	button("TUN", "night", Vector2(size.x - 180, size.y - 240), 44, layer).pressed.connect(toggle_night)
+	button("ESHIK", "door", Vector2(size.x - 290, size.y - 190), 44, layer).pressed.connect(use_door)
+	button("BIIP", "horn", Vector2(90, size.y - 220), 40, layer).pressed.connect(horn)
+	map.position = Vector2(size.x - 170, 16)
+	map.draw.connect(draw_map)
+	layer.add_child(map)
 	hud.position = Vector2(24, 18)
 	hud.add_theme_font_size_override("font_size", 30)
 	hud.add_theme_constant_override("outline_size", 8)
@@ -287,6 +496,14 @@ func toggle_night() -> void:
 	env.fog_light_color = Color("0a1026") if night else Color("cfe4f7")
 
 func _physics_process(dt: float) -> void:
+	if foot:
+		hero_yaw += Input.get_axis("right", "left") * 2.6 * dt
+		var go := Input.get_action_strength("gas") * 2.4 - Input.get_action_strength("brake") * 1.2
+		hero.node.position += Vector3(sin(hero_yaw), 0, cos(hero_yaw)) * go * dt
+		hero.node.rotation.y = hero_yaw
+		hero.ph += absf(go) * dt * 2.6
+		walk_pose(hero, go != 0)
+		return
 	if Input.is_action_pressed("gas"): v += gear * (10.0 * (1 - absf(v) / 50) if gear > 0 else 4.0 * (1 - absf(v) / 9)) * dt
 	v = move_toward(v, 0.0, (16.0 if Input.is_action_pressed("brake") else 0.8) * dt)
 	var want := Input.get_axis("right", "left") * 0.55 / (1 + absf(v) * 0.06)
@@ -298,30 +515,61 @@ func _physics_process(dt: float) -> void:
 	car.velocity = Vector3(sin(yaw), 0, cos(yaw)) * v
 	if car.move_and_slide(): v *= 0.9
 	car.position.y = 0
-	for w in wheels: w.rotate_object_local(Vector3.RIGHT, -v * dt / 0.36)
+	for w in (wheels if vehicle.is_ancestor_of(wheels[0]) else []): w.rotate_object_local(Vector3.RIGHT, -v * dt / 0.36)
 
 func _process(dt: float) -> void:
+	var at: Vector3 = hero.node.position if foot else car.position
 	for t in traffic:
-		t.d += t.v * dt
-		var s: Array = t.s
-		if t.d > s[2]:
-			var end: Vector3 = s[0] + s[1] * s[2]
-			var next := segs.filter(func(q): return q != s and q[0].distance_to(end) < 1)
-			t.s = next.pick_random() if next else segs[randi() % segs.size()]
-			t.d = 0.0
-			s = t.s
-		var d: Vector3 = s[1]
-		var pos: Vector3 = s[0] + d * t.d - Vector3(d.z, 0, -d.x) * minf(3.0, s[3] / 4)
-		if pos.distance_to(car.position) < 3.5:
-			t.d -= t.v * dt
-			v *= 0.5
+		var old_d: float = t.d
+		var old_s: Array = t.s
+		var pos := advance(t, dt)
+		var gap: float = pos.distance_to(at)
+		if gap < (9.0 if foot else 3.5):
+			t.d = old_d
+			t.s = old_s
+			if not foot: v *= 0.9
+			continue
 		t.node.position = pos
-		t.node.rotation.y = atan2(d.x, d.z)
-	var f := Vector3(sin(yaw), 0, cos(yaw))
-	cam.position = cam.position.lerp(car.position - f * 8 + Vector3(0, 3.5, 0), 1 - pow(0.004, dt))
-	cam.look_at(car.position + f * 6 + Vector3(0, 1, 0))
-	hud.text = "%d km/h  %s\n%d FPS" % [int(absf(v) * 3.6), "D" if gear > 0 else "R", Engine.get_frames_per_second()]
+		if pos.distance_to(at) > 420:
+			t.s = random_near(340, 400)
+			t.d = 0.0
+	for p in people:
+		p.run = maxf(0, p.run - dt)
+		var k := 3.0 if p.run > 0 else 1.0
+		p.node.position = advance(p, dt * k)
+		var far: float = p.node.position.distance_to(at)
+		p.node.visible = far < 130
+		if far < 60:
+			p.ph += dt * k * p.v * 4.6
+			walk_pose(p, true)
+		if far > 180:
+			p.s = random_near(130, 170)
+			p.d = 0.0
+	if not foot and at.distance_to(ring.position) < 7 and absf(v) < 3:
+		if riding: money += 100
+		riding = not riding
+		new_job()
+	engine.pitch_scale = 0.7 + fmod(absf(v), 12.0) / 10.0 + absf(v) / 60.0
+	engine.volume_db = -60 if foot else -18
+	var h := hero_yaw if foot else yaw
+	var f := Vector3(sin(h), 0, cos(h))
+	var back := 4.0 if foot else 8.0
+	cam.position = cam.position.lerp(at - f * back + Vector3(0, 2.5 if foot else 3.5, 0), 1 - pow(0.004, dt))
+	cam.look_at(at + f * 6 + Vector3(0, 1, 0))
+	slow += dt
+	if slow > 0.2:
+		slow = 0.0
+		hud.text = "%s   %d сомонӣ   %d FPS\n%s · %d m" % ["Piyoda" if foot else "%d km/h %s" % [int(absf(v) * 3.6), "D" if gear > 0 else "R"], money, Engine.get_frames_per_second(), "Yo‘lovchini olib boring" if riding else "Yo‘lovchini oling", int(at.distance_to(ring.position))]
+		map.queue_redraw()
 	frames += 1
-	if OS.has_environment("SHOT") and frames == 30:
-		get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT"))
-		get_tree().quit()
+	if OS.has_environment("SHOT"):
+		if frames == 20: print("draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), " tris ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		if frames == 30:
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT"))
+			use_door()
+		if frames == 45:
+			get_viewport().get_texture().get_image().save_png(OS.get_environment("SHOT") + ".foot.png")
+			hero.node.position = traffic[0].node.position + Vector3(1.5, 0, 0)
+			use_door()
+			print("entered ", not foot, " ", vehicle.get_meta("name", "Ferrari"))
+			get_tree().quit()
