@@ -159,8 +159,9 @@ func destinations() -> void:
 	user.size = Vector2(410, 46)
 	panel.add_child(user)
 	var server := LineEdit.new()
-	server.placeholder_text = "Server: ws://IP:8765 (bo‘sh = oflayn)"
-	server.text = cfg.get_value("s", "server", "")
+	server.placeholder_text = "Server manzili (- = oflayn)"
+	var saved: String = cfg.get_value("s", "server", "")
+	server.text = saved if saved != "" else "ws://xuss.net:20127"
 	server.position = Vector2(x + 430, size.y - 130)
 	server.size = Vector2(410, 46)
 	panel.add_child(server)

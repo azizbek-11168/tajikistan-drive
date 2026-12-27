@@ -700,7 +700,9 @@ func _ready() -> void:
 	if cfg.has_section_key("s", "color"): w124.paint.albedo_color = cfg.get_value("s", "color")
 	net = preload("res://net.gd").new()
 	net.g = self
-	net.url = cfg.get_value("s", "server", "")
+	var srv: String = cfg.get_value("s", "server", "")
+	net.url = "" if srv == "-" else (srv if srv != "" else "ws://xuss.net:20127")
+	if OS.has_environment("SHOT"): net.url = ""
 	net.user = cfg.get_value("s", "name", "Haydovchi")
 	add_child(net)
 	load_buildings()
