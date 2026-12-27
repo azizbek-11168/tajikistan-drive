@@ -1,0 +1,24 @@
+name: HostProbe
+on: { push: { paths: [".github/workflows/host-probe.yml"] } }
+permissions: { contents: write }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env: { SSHPASS: "${{ secrets.SSH_PASS }}", U: "${{ secrets.SSH_USER }}" }
+        run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          {
+          sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$U@xuss.net" '
+            echo "== tizim"; uname -sm; python3 --version 2>&1; python3 -m pip --version 2>&1 | cut -c1-20
+            for c in systemctl pm2 screen tmux crontab docker nginx; do command -v $c >/dev/null && echo "bor: $c"; done
+            echo "== uy papkasi"; ls -1 ~ | head -20
+            echo "== sayt papkalari"; ls -1 ~/public_html ~/www ~/htdocs 2>/dev/null | head -20
+            echo "== ishlayotgan"; ps -u $(id -un) -o comm= | sort | uniq -c
+            echo "== portlar"; ss -ltn 2>/dev/null | awk "{print \$4}" | head -20
+          ' 2>&1 | sed "s/$U/USER/g"
+          echo "== sayt"; curl -sI -m 20 https://spark.xuss.uz | grep -iE "^(HTTP|server|x-powered)"
+          } > /tmp/probe.txt || true
+          git checkout -q --orphan probe && git rm -rqf . && cp /tmp/probe.txt . && git add probe.txt
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm probe && git push -qf origin probe
