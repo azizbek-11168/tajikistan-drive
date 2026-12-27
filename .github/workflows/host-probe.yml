@@ -11,9 +11,9 @@ jobs:
           sudo apt-get install -y -qq sshpass >/dev/null
           {
           sshpass -e ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$U@xuss.net" '
-            hosting guide 2>&1 | grep -viE "xsk-|password|parol|token:" | head -90
-            echo "== jarayon"; ps -u $(id -un) -o args= | grep -i python | cut -c1-80
-            echo "== www"; ls -1 ~/www/spark.xuss.uz | head
+            echo "== guide"; hosting guide 2>&1 | grep -iE -A2 "^## .*(app|run|port|site)|websocket|\brun (python|status|stop|list)|\bports\b" | grep -viE "xsk-|xag-|password|parol" | head -60
+            echo "== ports"; ports 2>&1 | head -15
+            echo "== run status"; run status 2>&1 | head -15
           ' 2>&1 | sed "s/$U/USER/g"
           echo "== sayt"; curl -sI -m 20 https://spark.xuss.uz | grep -iE "^(HTTP|server|x-powered)"
           } > /tmp/probe.txt || true
