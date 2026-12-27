@@ -1,0 +1,26 @@
+name: Deploy
+on: { push: { paths: ["server/**", ".github/workflows/deploy.yml"] }, workflow_dispatch: {} }
+permissions: { contents: write }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env: { SSHPASS: "${{ secrets.SSH_PASS }}", U: "${{ secrets.SSH_USER }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get install -y -qq sshpass >/dev/null
+          O="-o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
+          sshpass -e ssh $O "$U@xuss.net" 'mkdir -p ~/tajikdrive'
+          sshpass -e scp $O server/server.py server/app.py server/requirements.txt "$U@xuss.net:tajikdrive/"
+          sshpass -e ssh $O "$U@xuss.net" '
+            cd ~/tajikdrive
+            python3 -m pip install -q --user --break-system-packages -r requirements.txt 2>&1 | tail -3
+            name=$(run status 2>/dev/null | grep "/tajikdrive/app.py" | awk "{print \$(NF-1)}" | head -1)
+            if [ -n "$name" ]; then run reload "$name"; else run python3 app.py; fi
+            sleep 6; echo "== status"; run status; echo "== log"; run logs "$(run status | grep tajikdrive | awk "{print \$(NF-1)}" | head -1)" 2>&1 | tail -8
+          ' > /tmp/deploy.txt 2>&1 || true
+          pip install -q websockets
+          python3 server/check.py >> /tmp/deploy.txt 2>&1 || echo "TEKSHIRUV XATO" >> /tmp/deploy.txt
+          sed -i "s/$U/USER/g" /tmp/deploy.txt
+          git checkout -q --orphan deploylog && git rm -rqf . && cp /tmp/deploy.txt . && git add deploy.txt
+          git -c user.name=bot -c user.email=bot@users.noreply.github.com commit -qm log && git push -qf origin deploylog

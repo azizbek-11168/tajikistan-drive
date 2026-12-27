@@ -33,6 +33,7 @@ async def handle(ws):
             if not isinstance(m, dict) or not valid(m): continue
             now = time.monotonic()
             if me is None:
+                if len(players) >= 50: break
                 me = {"id": next(ids), "ws": ws, "name": str(m.get("name", "Haydovchi"))[:16], "car": str(m.get("car", "W124"))[:16],
                       "lat": m["lat"], "lon": m["lon"], "yaw": m["yaw"], "v": 0.0, "t": now}
                 players[me["id"]] = me
