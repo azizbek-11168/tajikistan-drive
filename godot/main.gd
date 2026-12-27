@@ -438,6 +438,11 @@ func use_door() -> void:
 		add_child(old)
 		old.global_transform = where
 		parked.append(old)
+		# eski mashinalar to'planib xotirani to'ldirmasin
+		while parked.size() > 4:
+			var gone: Node3D = parked[1] if parked[0] == w124 else parked[0]
+			parked.erase(gone)
+			gone.queue_free()
 		if found >= 0:
 			traffic.remove_at(found)
 			spawn_car(randi(), 200, 350)
@@ -489,6 +494,15 @@ func select_car(n: String) -> void:
 	nu.transform = Transform3D()
 	vehicle = nu
 	set_wheels()
+
+# W124 daraxtdan tashqarida qolsa, sahna bilan o'chmaydi: xotira oqardi
+func _exit_tree() -> void:
+	# ko'cha bo'laklari bir-biriga bog'langan: uzilmasa xotiradan o'chmaydi
+	for s in segs:
+		s[5] = null
+		s[6] = null
+	if is_instance_valid(w124) and w124.get_parent() == null:
+		w124.free()
 
 func set_wheels() -> void:
 	if vehicle == w124:
