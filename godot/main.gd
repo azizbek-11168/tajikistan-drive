@@ -139,16 +139,19 @@ func build_world() -> void:
 				img.fill_rect(Rect2i(33, 0, 2, 64), Color.WHITE)
 				img.fill_rect(Rect2i(93, 0, 2, 64), Color.WHITE))
 	mats = {"road": mat(Color.WHITE, asphalt.call(true)), "lane": mat(Color.WHITE, asphalt.call(false)), "side": mat(Color("bdb6a8")), "roof": mat(Color("9a4a38"))}
-	var colors := ["e8dcc0", "d59c74", "f0eee8", "b9ccd4"]
+	style = "london" if absf(lon0) < 2 and lat0 > 50 else ("newyork" if lon0 < -60 else ("tokyo" if lon0 > 130 else "asia"))
+	var colors: Array = {"asia": ["e6d3b0", "d9a98c", "ece5d6", "d3bd8f"], "london": ["8e4a36", "a15b40", "d6ccbc", "7a4332"], "newyork": ["6e4334", "7d8791", "3f5f78", "b09a7e"], "tokyo": ["e4e4e0", "bfc3c4", "d8d2c4", "9fa6ad"]}[style]
 	for i in 4:
-		mats["wall%d" % i] = mat(Color.WHITE, paint(128, 128, func(img: Image):
-			img.fill(Color(colors[i]))
-			for y in 4:
-				img.fill_rect(Rect2i(0, y * 32 + 29, 128, 2), Color("b5482f"))
-				for x in 4:
-					img.fill_rect(Rect2i(x * 32 + 7, y * 32 + 5, 18, 22), Color.WHITE)
-					img.fill_rect(Rect2i(x * 32 + 9, y * 32 + 7, 14, 18), Color("2d4a66"))
-					img.fill_rect(Rect2i(x * 32 + 15, y * 32 + 7, 2, 18), Color.WHITE)))
+		mats["wall%d" % i] = mat(Color.WHITE, paint(256, 256, func(img: Image): facade(img, Color(colors[i]))))
+	mats["base"] = mat(Color.WHITE, paint(256, 64, func(img: Image):
+		img.fill(Color(colors[1]).darkened(0.35))
+		for x in 4:
+			img.fill_rect(Rect2i(x * 64 + 5, 4, 54, 10), Color(["9b1c1c", "1d4e89", "0b6b3a", "8a4b12"][x]))
+			img.fill_rect(Rect2i(x * 64 + 6, 18, 52, 40), Color("cfd6da"))
+			img.fill_rect(Rect2i(x * 64 + 8, 20, 30, 36), Color("33495c"))
+			img.fill_rect(Rect2i(x * 64 + 41, 20, 15, 44), Color("3a2a20"))))
+	mats["trim"] = mat(Color(colors[2]).lightened(0.15))
+	mats["roof"] = mat(Color({"asia": "4f7a68", "london": "454a52", "newyork": "55504b", "tokyo": "6b7278"}[style]), null, 0.6)
 	crown.radius = 2.0
 	crown.height = 3.6
 	crown.radial_segments = 8
@@ -172,6 +175,76 @@ func pause_if(slow: bool) -> void:
 		await get_tree().process_frame
 		tools = mine
 		slice = Time.get_ticks_usec()
+
+var style := "asia"
+
+# bitta qavat 3.2 m, rasmda 4 qavat x 4 deraza
+func facade(img: Image, base: Color) -> void:
+	img.fill(base)
+	if style == "london" or (style == "newyork" and base.r > base.b):
+		for y in range(0, 256, 5):
+			img.fill_rect(Rect2i(0, y, 256, 1), base.lightened(0.18))
+	for y in 4:
+		img.fill_rect(Rect2i(0, y * 64 + 59, 256, 5), base.lightened(0.3))
+		img.fill_rect(Rect2i(0, y * 64 + 63, 256, 1), base.darkened(0.4))
+		for x in 4:
+			var o := Vector2i(x * 64, y * 64)
+			var wide := 44 if style == "tokyo" else 30
+			var left := (64 - wide) / 2
+			img.fill_rect(Rect2i(o + Vector2i(left - 3, 9), Vector2i(wide + 6, 46)), base.lightened(0.45))
+			if style == "asia":
+				img.fill_rect(Rect2i(o + Vector2i(left - 6, 5), Vector2i(wide + 12, 4)), base.darkened(0.2))
+			for r in 40:
+				img.fill_rect(Rect2i(o + Vector2i(left, 12 + r), Vector2i(wide, 1)), Color("7d9db8").lerp(Color("1c2b3a"), r / 40.0))
+			if (x * 3 + y * 5) % 7 < 2:
+				img.fill_rect(Rect2i(o + Vector2i(left, 12), Vector2i(wide / 2, 40)), Color("c9b89a"))
+			img.fill_rect(Rect2i(o + Vector2i(31, 12), Vector2i(2, 40)), Color("e8e8e4"))
+			img.fill_rect(Rect2i(o + Vector2i(left, 25), Vector2i(wide, 2)), Color("e8e8e4"))
+			img.fill_rect(Rect2i(o + Vector2i(left - 5, 54), Vector2i(wide + 10, 3)), base.darkened(0.3))
+
+func house(pts: PackedVector2Array, h: float) -> void:
+	var key := "wall%d" % (absi(int(pts[0].x + pts[0].y)) % 4)
+	var cw := Geometry2D.is_polygon_clockwise(pts)
+	var at := func(p: Vector2, y: float) -> Vector3: return Vector3(p.x, y, p.y)
+	var mid := Vector2.ZERO
+	for p in pts: mid += p / pts.size()
+	var hip := (style == "asia" or style == "london") and h <= 14 and pts.size() <= 6
+	for i in pts.size():
+		var a := pts[i]
+		var b := pts[(i + 1) % pts.size()]
+		var e := (b - a).normalized()
+		var n2 := Vector2(e.y, -e.x) * (-1.0 if cw else 1.0)
+		var n := Vector3(n2.x, 0, n2.y)
+		var len := a.distance_to(b)
+		var tiles := maxf(1, roundf(len / 12))
+		var low := minf(3.6, h)
+		quad("base", at.call(a, 0), at.call(b, 0), at.call(b, low), at.call(a, low), n, tiles, 1.0)
+		if h > low:
+			quad(key, at.call(a, low), at.call(b, low), at.call(b, h), at.call(a, h), n, tiles, (h - low) / 12.8)
+		var a2 := a + n2 * 0.3
+		var b2 := b + n2 * 0.3
+		quad("trim", at.call(a2, h - 0.4), at.call(b2, h - 0.4), at.call(b2, h + 0.1), at.call(a2, h + 0.1), n, 1, 1)
+		quad("trim", at.call(a, h + 0.1), at.call(b, h + 0.1), at.call(b2, h + 0.1), at.call(a2, h + 0.1), Vector3.UP, 1, 1)
+		if style == "asia" and len > 9:
+			var bay := len / (tiles * 4)
+			for t in int(tiles):
+				var p0 := a + e * bay * (t * 4 + 1)
+				var p1 := p0 + e * bay
+				var o0 := p0 + n2 * 0.9
+				var o1 := p1 + n2 * 0.9
+				var y := h - 3.05
+				while y > 3.6:
+					quad("trim", at.call(o0, y), at.call(o1, y), at.call(o1, y + 1.0), at.call(o0, y + 1.0), n, 1, 1)
+					quad("trim", at.call(p0, y), at.call(o0, y), at.call(o0, y + 1.0), at.call(p0, y + 1.0), Vector3(-e.x, 0, -e.y), 1, 1)
+					quad("trim", at.call(o1, y), at.call(p1, y), at.call(p1, y + 1.0), at.call(o1, y + 1.0), Vector3(e.x, 0, e.y), 1, 1)
+					quad("trim", at.call(p0, y), at.call(p1, y), at.call(o1, y), at.call(o0, y), Vector3.UP, 1, 1)
+					y -= 3.2
+		if hip:
+			tri("roof", at.call(a2, h + 0.12), at.call(b2, h + 0.12), at.call(mid, h + 2.4), n + Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+	if not hip:
+		var idx := Geometry2D.triangulate_polygon(pts)
+		for i in range(0, idx.size(), 3):
+			tri("roof", at.call(pts[idx[i]], h), at.call(pts[idx[i + 1]], h), at.call(pts[idx[i + 2]], h), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 
 func load_chunk(c: Vector2i, slow := false) -> Node3D:
 	var root := Node3D.new()
@@ -219,19 +292,7 @@ func load_chunk(c: Vector2i, slow := false) -> Node3D:
 		var p: Array = bl[1]
 		var pts := PackedVector2Array()
 		for i in range(0, p.size(), 2): pts.append(Vector2(p[i], p[i + 1]))
-		var key := "wall%d" % (absi(int(pts[0].x)) % 4)
-		var cw := Geometry2D.is_polygon_clockwise(pts)
-		for i in pts.size():
-			var a := pts[i]
-			var b := pts[(i + 1) % pts.size()]
-			var e := (b - a).normalized()
-			var nn := Vector3(e.y, 0, -e.x) * (-1.0 if cw else 1.0)
-			quad(key, Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(b.x, h, b.y), Vector3(a.x, h, a.y), nn, maxf(1, roundf(a.distance_to(b) / 12)), h / 12.8)
-		var idx := Geometry2D.triangulate_polygon(pts)
-		for i in range(0, idx.size(), 3):
-			var q := []
-			for j in 3: q.append(Vector3(pts[idx[i + j]].x, h, pts[idx[i + j]].y))
-			tri("roof", q[0], q[1], q[2], Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+		house(pts, maxf(h, 5.0))
 		done += 1
 		if done % 20 == 0: await pause_if(slow)
 	for key in tools:

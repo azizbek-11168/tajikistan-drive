@@ -57,11 +57,11 @@ func front_of(kind: String) -> Vector3:
 		faces[kind] = Vector3(from.x, from.y, best if best > -INF else bb.end.z)
 	return faces[kind]
 
-func add_sign(root: Node3D, kind: String, p: Vector3, yw: float) -> void:
+func add_sign(root: Node3D, p: Vector3, yw: float) -> void:
 	var names := ["НОНВОЙХОНА", "ДОРУХОНА", "ЧОЙХОНА", "МАҒОЗА", "САРТАРОШХОНА", "ОШХОНА"]
 	var n := randi() % names.size()
 	var basis := Basis(Vector3.UP, yw)
-	var at: Vector3 = p + basis * (front_of(kind) * 5.0)
+	var at: Vector3 = p + basis * Vector3(0, 3.2, 4.55)
 	if not boards.has(n):
 		var bm := BoxMesh.new()
 		bm.size = Vector3(6.4, 0.8, 0.08)
@@ -99,6 +99,7 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 				if used.has(k + Vector2i(x, y)): return true
 		return false
 	var count := 0
+	g.tools = {}
 	for sg in g.roads.get(c, []):
 		var a: Vector3 = sg[0]
 		var d: Vector3 = sg[1]
@@ -113,15 +114,13 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 					count += 1
 					await g.pause_if(slow)
 					var yw := atan2(-side.x * k, -side.z * k)
-					var kind: String = "building_%s_withoutBase" % "ABCDEFGH"[randi() % 8]
-					put.call(kind, p, yw, 5.0)
-					var bb := mesh_of(kind).get_aabb()
 					var fp := PackedVector2Array()
-					for corner in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
-						var cp: Vector3 = p + Basis(Vector3.UP, yw) * (Vector3(bb.position.x + bb.size.x * corner.x, 0, bb.position.z + bb.size.z * corner.y) * 5.0)
+					for corner in [Vector2(-6, -4.5), Vector2(6, -4.5), Vector2(6, 4.5), Vector2(-6, 4.5)]:
+						var cp: Vector3 = p + Basis(Vector3.UP, yw) * Vector3(corner.x, 0, corner.y)
 						fp.append(Vector2(cp.x, cp.z))
+					g.house(fp, [7.0, 10.0, 13.0, 16.4][randi() % 4])
 					g.fx.add_wall(c, fp)
-					if randf() < 0.45: add_sign(root, kind, p, yw)
+					if randf() < 0.45: add_sign(root, p, yw)
 				var e: Vector3 = a + d * j + side * k * (w / 2 + 1.6)
 				if on_road(e, c, 1.0): continue
 				if w > 8 and j % 36 == 12: put.call("streetlight", e, atan2(side.x * k, side.z * k), 4.0)
@@ -129,6 +128,13 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 		var end: Vector3 = a + d * sg[2]
 		if lights.has(g.key_of(end)) and w > 8: put.call("trafficlight_A", end - d * 6 - side * (w / 2 + 1), atan2(-d.x, -d.z), 4.0)
 	if not is_instance_valid(root): return
+	for key in g.tools:
+		var mi := MeshInstance3D.new()
+		mi.mesh = g.tools[key].commit()
+		mi.material_override = g.mats[key]
+		root.add_child(mi)
+		await g.pause_if(slow)
+		if not is_instance_valid(root): return
 	for n in sets:
 		multi(root, n, sets[n])
 		await g.pause_if(slow)
