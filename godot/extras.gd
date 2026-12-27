@@ -219,14 +219,16 @@ func menu() -> void:
 	b.add_child(say("Puli: %d сомонӣ" % g.money, 18))
 	btn(b, "O‘YNASH", close)
 	btn(b, "XARITA", show_map)
-	btn(b, "DUNYO: %s" % g.place, world)
 	btn(b, "POYGA", func():
 		close()
 		g.more.begin("race"))
 	btn(b, "YUK YETKAZISH", func():
 		close()
 		g.more.begin("delivery"))
-	btn(b, "GARAJ", garage)
+	btn(b, "GARAJ", func():
+		save()
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://garage.tscn"))
 	btn(b, "Ob-havo: " + ["ochiq", "yomg‘ir", "qor"][weather], func():
 		weather = (weather + 1) % 3
 		apply()
@@ -350,8 +352,9 @@ func apply() -> void:
 
 func save() -> void:
 	var f := ConfigFile.new()
+	f.load("user://save.cfg")
 	var p: Vector3 = g.car.position
-	for kv in [["money", g.money], ["fuel", fuel], ["damage", damage], ["owned", owned], ["x", p.x], ["z", p.z], ["yaw", g.yaw], ["q", quality], ["place", g.place]]:
+	for kv in [["money", g.money], ["fuel", fuel], ["damage", damage], ["owned", owned], ["x", p.x], ["z", p.z], ["yaw", g.yaw], ["q", quality], ["place", g.place], ["car", g.vehicle.get_meta("name", "W124")]]:
 		f.set_value("s", kv[0], kv[1])
 	f.save("user://save.cfg")
 
@@ -391,7 +394,6 @@ func start() -> void:
 	btn(top, "☰ MENYU", menu)
 	top.get_child(0).custom_minimum_size = Vector2(120, 40)
 	apply()
-	if not OS.has_environment("SHOT"): menu()
 
 func _process(dt: float) -> void:
 	if get_tree().paused: return

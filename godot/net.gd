@@ -1,0 +1,84 @@
+extends Node
+# Multiplayer klient: faqat serverdagi haqiqiy o'yinchilar ko'rsatiladi
+var g
+var ws: WebSocketPeer
+var url := ""
+var user := "Haydovchi"
+var others := {}
+var online := 0
+var send_t := 0.0
+var retry := 0.0
+var hello := false
+var got := {}
+
+func lat_lon(p: Vector3) -> Vector2:
+	return Vector2(g.lat0 - p.z / 111320.0, g.lon0 + p.x / (111320.0 * cos(deg_to_rad(g.lat0))))
+
+func local(lat: float, lon: float) -> Vector3:
+	return Vector3((lon - g.lon0) * 111320.0 * cos(deg_to_rad(g.lat0)), 0, -(lat - g.lat0) * 111320.0)
+
+func connect_now() -> void:
+	ws = WebSocketPeer.new()
+	hello = false
+	if ws.connect_to_url(url) != OK: ws = null
+
+func status() -> String:
+	if url == "": return "Oflayn"
+	return "Onlayn: %d" % online if ws and ws.get_ready_state() == WebSocketPeer.STATE_OPEN else "Ulanmoqda…"
+
+func _process(dt: float) -> void:
+	if url == "": return
+	if ws == null or ws.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		for id in others.keys(): drop(id)
+		retry -= dt
+		if retry <= 0:
+			retry = 3.0
+			connect_now()
+		return
+	ws.poll()
+	if ws.get_ready_state() != WebSocketPeer.STATE_OPEN: return
+	send_t -= dt
+	if send_t <= 0:
+		send_t = 0.1
+		var ll := lat_lon(g.car.position)
+		ws.send_text(JSON.stringify({"name": user, "car": g.vehicle.get_meta("name", "W124"), "lat": ll.x, "lon": ll.y, "yaw": g.yaw, "v": g.v}))
+	while ws.get_available_packet_count() > 0:
+		var m: Variant = JSON.parse_string(ws.get_packet().get_string_from_utf8())
+		if m is Dictionary and m.get("type") == "near":
+			online = int(m.online)
+			apply(m.players)
+		elif m is Dictionary and m.get("type") == "correct":
+			g.car.position = local(m.lat, m.lon)
+	for o in others.values():
+		o.goal += Vector3(sin(o.yaw), 0, cos(o.yaw)) * o.v * dt
+		o.node.position = o.node.position.lerp(o.goal, minf(1, dt * 8))
+		o.node.rotation.y = lerp_angle(o.node.rotation.y, o.yaw, minf(1, dt * 8))
+
+func apply(list: Array) -> void:
+	var seen := {}
+	for p in list:
+		var id := int(p.id)
+		var at := local(p.lat, p.lon)
+		if not others.has(id):
+			var car: String = p.car if p.car in g.CARS else "sedan76"
+			var node: Node3D = g.make_car(car, false)
+			node.position = at
+			var tag := Label3D.new()
+			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			tag.position.y = 2.4
+			tag.pixel_size = 0.01
+			tag.outline_size = 10
+			node.add_child(tag)
+			others[id] = {"node": node, "tag": tag, "name": p.name}
+		var o: Dictionary = others[id]
+		o.goal = at
+		o.yaw = float(p.yaw)
+		o.v = float(p.v)
+		o.tag.text = "%s · %d m" % [o.name, int(at.distance_to(g.car.position))]
+		seen[id] = true
+	for id in others.keys():
+		if not seen.has(id): drop(id)
+
+func drop(id: int) -> void:
+	others[id].node.queue_free()
+	others.erase(id)

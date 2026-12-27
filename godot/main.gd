@@ -91,6 +91,8 @@ func cell(x: float, z: float) -> Vector2i:
 func build_world() -> void:
 	var data = JSON.parse_string(preload("res://geo.gd").map_text())
 	place = data.get("place", "Душанбе")
+	lat0 = data.get("lat", lat0)
+	lon0 = data.get("lon", lon0)
 	var way := 0
 	for r in data.r:
 		var p: Array = r[2]
@@ -158,6 +160,9 @@ func build_world() -> void:
 
 var busy := false
 var place := ""
+var lat0 := 38.5765
+var lon0 := 68.7866
+var net
 var slice := 0
 var building := Vector2i.MAX
 
@@ -453,6 +458,23 @@ func use_door() -> void:
 	foot = false
 	hero.node.visible = false
 
+# yo'llar bilan darhol boshlaymiz, binolar orqa fonda keladi
+func load_buildings() -> void:
+	if not FileAccess.file_exists("user://active.json"): return
+	var geo: Node = preload("res://geo.gd").new()
+	add_child(geo)
+	var data: Dictionary = await geo.fetch(lat0, lon0, "buildings")
+	if data.is_empty(): return
+	for bl in data.b:
+		if bl[1].size() < 6: continue
+		var k := cell(bl[1][0], bl[1][1])
+		if not blocks.has(k): blocks[k] = []
+		blocks[k].append(bl)
+	while busy: await get_tree().process_frame
+	for k in loaded.keys():
+		loaded[k].queue_free()
+		loaded.erase(k)
+
 func select_car(n: String) -> void:
 	var nu: Node3D = w124 if n == "W124" else make_car(n, true)
 	if nu == vehicle: return
@@ -672,6 +694,16 @@ func _ready() -> void:
 	drive_car = preload("res://car.gd").new()
 	add_child(drive_car)
 	drive_car.setup(self)
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	select_car(cfg.get_value("s", "car", "W124"))
+	if cfg.has_section_key("s", "color"): w124.paint.albedo_color = cfg.get_value("s", "color")
+	net = preload("res://net.gd").new()
+	net.g = self
+	net.url = cfg.get_value("s", "server", "")
+	net.user = cfg.get_value("s", "name", "Haydovchi")
+	add_child(net)
+	load_buildings()
 	head.position = Vector3(0, 0.8, 2.4)
 	head.rotation = Vector3(-0.08, PI, 0)
 	head.spot_range = 45
@@ -774,7 +806,8 @@ func _process(dt: float) -> void:
 	slow += dt
 	if slow > 0.2:
 		slow = 0.0
-		hud.text = "%s   %d сомонӣ\n%s · %d m" % ["Piyoda" if foot else "%d km/h %s" % [int(absf(v) * 3.6), "D" if gear > 0 else "R"], money, "Yo‘lovchini olib boring" if riding else "Yo‘lovchini oling", int(at.distance_to(ring.position))]
+		hud.text = net.status() + "   " if net and net.url != "" else ""
+		hud.text += "%s   %d сомонӣ\n%s · %d m" % ["Piyoda" if foot else "%d km/h %s" % [int(absf(v) * 3.6), "D" if gear > 0 else "R"], money, "Yo‘lovchini olib boring" if riding else "Yo‘lovchini oling", int(at.distance_to(ring.position))]
 		map.queue_redraw()
 	frames += 1
 	if OS.has_environment("SHOT"):

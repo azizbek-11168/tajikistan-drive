@@ -38,11 +38,13 @@ func request(url: String, body := "") -> String:
 	return r[3].get_string_from_utf8()
 
 func search(text: String) -> Array:
-	var data: Variant = JSON.parse_string(await request(search_url + text.uri_encode()))
-	if data is Array and data.size() > 0:
-		return [str(data[0].display_name).get_slice(",", 0), float(data[0].lat), float(data[0].lon)]
-	if error == "": error = "Joy topilmadi"
-	return []
+	error = ""
+	var data: Variant = JSON.parse_string(await request(search_url.replace("limit=1", "limit=5") + text.uri_encode()))
+	var out := []
+	if data is Array:
+		for d in data: out.append([str(d.display_name), float(d.lat), float(d.lon)])
+	if out.is_empty() and error == "": error = "Joy topilmadi"
+	return out
 
 # WGS84 -> shu joy markaziga nisbatan metr (x: sharq, z: janub)
 func convert_osm(data: Dictionary, lat: float, lon: float) -> Dictionary:
@@ -68,23 +70,26 @@ func convert_osm(data: Dictionary, lat: float, lon: float) -> Dictionary:
 			builds.append([clampf(h, 3, 250), pts])
 	return {"r": roads, "b": builds}
 
-func fetch(lat: float, lon: float) -> Dictionary:
+func fetch(lat: float, lon: float, what := "all") -> Dictionary:
 	error = ""
 	DirAccess.make_dir_recursive_absolute(DIR)
-	var path := "%s/%.3f_%.3f.json" % [DIR, lat, lon]
+	var path := "%s/%.3f_%.3f_%s.json" % [DIR, lat, lon, what]
 	var cached := FileAccess.file_exists(path)
 	if cached and Time.get_unix_time_from_system() - FileAccess.get_modified_time(path) < 30 * DAY:
 		return JSON.parse_string(FileAccess.get_file_as_string(path))
 	var dy := RADIUS / 111320.0
 	var dx := dy / cos(deg_to_rad(lat))
 	var box := "%f,%f,%f,%f" % [lat - dy, lon - dx, lat + dy, lon + dx]
-	var q := '[out:json][timeout:50];(way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified)$"](%s);way["building"](%s););out geom;' % [box, box]
+	var parts := ""
+	if what != "buildings": parts += 'way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified)$"](%s);' % box
+	if what != "roads": parts += 'way["building"](%s);' % box
+	var q := "[out:json][timeout:50];(" + parts + ");out geom;"
 	for url in endpoints:
 		var text := await request(url, "data=" + q.uri_encode())
 		var data: Variant = JSON.parse_string(text) if text != "" else null
 		if data is Dictionary:
 			var out := convert_osm(data, lat, lon)
-			if out.r.size() < 5:
+			if what != "buildings" and out.r.size() < 5:
 				error = "Bu joyda yo‘l ma’lumoti yo‘q"
 				return {}
 			error = ""

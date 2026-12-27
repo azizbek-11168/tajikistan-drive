@@ -5,7 +5,7 @@ config/icon="res://icon.png"
 boot_splash/image="res://splash.png"
 boot_splash/bg_color=Color(0.016, 0.063, 0.11, 1)
 boot_splash/fullsize=false
-run/main_scene="res://main.tscn"
+run/main_scene="res://garage.tscn"
 config/features=PackedStringArray("4.3","GL Compatibility")
 [display]
 window/size/viewport_width=1280
