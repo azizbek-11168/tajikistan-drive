@@ -27,6 +27,9 @@ var parked := []
 var hero: Dictionary
 var vehicle: Node3D
 var foot := false
+var bank: Node3D
+var stick: Control
+var lift_btn: Button
 var hero_yaw := 0.0
 var riding := false
 var money := 0
@@ -306,7 +309,7 @@ func load_chunk(c: Vector2i, slow := false) -> Node3D:
 		for j in range(10, int(l), 22 if w > 8 else 34):
 			for k in [-1, 1]:
 				var tp: Vector3 = a + d * j + side * k * (w / 2 + 2.0)
-				if not extras.on_road(tp, c, 1.2) and not fx.solid(tp): trees.append(tp)
+				if not extras.on_road(tp, c, 1.2) and not fx.solid(tp) and not bank.covers(tp): trees.append(tp)
 		done += 1
 		if done % 6 == 0: await pause_if(slow)
 	for bl in blocks.get(c, []):
@@ -592,6 +595,13 @@ func more_fuel() -> float: return extras.fuel
 func more_damage() -> float: return extras.damage
 func wallet(r: Dictionary) -> void: extras.wallet(r)
 
+# joystik tugmalar turgan qatlamga qo'yiladi
+func stick_ui() -> void:
+	for layer in find_children("*", "CanvasLayer", true, false):
+		if layer.get_children().any(func(n): return n is TouchScreenButton and n.action == "gas"):
+			layer.add_child(stick)
+			return
+
 func set_wheels() -> void:
 	if vehicle == w124:
 		wheels = w124.wheels
@@ -745,6 +755,20 @@ func _ready() -> void:
 	yaw = atan2(d.x, d.z)
 	vehicle = model
 	fronts = w124.fronts
+	bank = preload("res://bank.gd").new()
+	add_child(bank)
+	bank.setup(self)
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	stick = preload("res://joystick.gd").new()
+	stick.g = self
+	lift_btn = Button.new()
+	lift_btn.position = Vector2(850, 10)
+	lift_btn.size = Vector2(170, 56)
+	lift_btn.focus_mode = Control.FOCUS_NONE
+	lift_btn.pressed.connect(bank.lift)
+	ui.add_child(lift_btn)
+	stick_ui.call_deferred()
 	stream(car.position, true)
 	for i in 7: spawn_car(i, 20, 250)
 	var names := ["Male_Adult_01", "Female_Adult_01", "Male_Adult_05", "Female_Adult_04"]
@@ -834,10 +858,13 @@ func toggle_night() -> void:
 
 func _physics_process(dt: float) -> void:
 	if foot:
-		hero_yaw += Input.get_axis("right", "left") * 2.6 * dt
-		var go := Input.get_action_strength("gas") * 2.4 - Input.get_action_strength("brake") * 1.2
+		var j: Vector2 = stick.value
+		hero_yaw += (Input.get_axis("right", "left") - j.x) * 2.4 * dt
+		var go := Input.get_action_strength("gas") * 3.0 - Input.get_action_strength("brake") * 1.4
+		if j.y != 0: go = -j.y * (3.4 if j.y < 0 else 1.6)
 		var step: Vector3 = hero.node.position + Vector3(sin(hero_yaw), 0, cos(hero_yaw)) * go * dt
 		if not fx.solid(step): hero.node.position = step
+		hero.node.position.y = bank.ground(hero.node.position)
 		hero.node.rotation.y = hero_yaw
 		hero.ph += absf(go) * dt * 2.6
 		walk_pose(hero, go != 0)
@@ -855,6 +882,8 @@ func _physics_process(dt: float) -> void:
 	for w in wheels: w.rotate_object_local(Vector3.RIGHT, -v * dt / 0.36)
 
 func _process(dt: float) -> void:
+	lift_btn.visible = foot and bank.inside
+	lift_btn.text = "LIFT · %s" % ("Seyf" if bank.floor_no < 0 else "%d-qavat" % (bank.floor_no + 1))
 	stream(hero.node.position if foot else car.position)
 	var at: Vector3 = hero.node.position if foot else car.position
 	for t in traffic:
@@ -898,7 +927,7 @@ func _process(dt: float) -> void:
 	engine.volume_db = -60 if foot else -18
 	var h := hero_yaw if foot else yaw
 	var f := Vector3(sin(h), 0, cos(h))
-	var back := 4.0 if foot else 8.0
+	var back := (2.4 if bank.inside else 4.0) if foot else 8.0
 	cam.position = cam.position.lerp(fx.camera(at, at - f * back + Vector3(0, 2.5 if foot else 3.5, 0)), 1 - pow(0.001, dt))
 	cam.look_at(at + f * 6 + Vector3(0, 1, 0))
 	clock += dt

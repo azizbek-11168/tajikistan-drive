@@ -1,6 +1,7 @@
 extends Node
 var g
 var walls := {}
+var fixed: Array = []
 var crowns: Array[Mesh] = []
 var leaves := CPUParticles3D.new()
 var cool := 0.0
@@ -82,6 +83,8 @@ func plant(root: Node3D, trees: Array) -> void:
 
 # binolar: tekshiruv 2D shakllar bo'yicha, ichidan o'tib bo'lmaydi
 func solid(p: Vector3) -> bool:
+	for poly in fixed:
+		if Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), poly): return true
 	var c: Vector2i = g.cell(p.x, p.z)
 	var q := Vector2(p.x, p.z)
 	for x in [-1, 0, 1]:
@@ -105,6 +108,7 @@ func around(pos: Vector3, r: float) -> Array:
 		for y in [-1, 0, 1]:
 			for w in walls.get(c + Vector2i(x, y), []):
 				if w[0].intersects(area): out.append(w[1])
+	out.append_array(fixed)
 	return out
 
 # kuzov to'rtburchagi bino shakli bilan kesishsa, tegish nuqtasini qaytaradi
