@@ -1,5 +1,6 @@
 """Tajikistan Drive multiplayer. Ishga tushirish: pip install websockets && python server.py
 Muhit: HOST (0.0.0.0), PORT (8765)"""
+import ssl, subprocess
 import sqlite3, hashlib, hmac, secrets
 import asyncio, json, math, os, time, itertools
 from websockets.asyncio.server import serve, broadcast
@@ -10,19 +11,35 @@ players, grid, ids = {}, {}, itertools.count(1)
 
 # Akkauntlar: parol xeshlanadi, balans faqat serverda o'zgaradi
 db = sqlite3.connect(os.getenv("DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "game.db")))
+os.umask(0o077)
 db.execute("CREATE TABLE IF NOT EXISTS u(name TEXT PRIMARY KEY COLLATE NOCASE, salt BLOB, hash BLOB, token TEXT, data TEXT)")
 CARS = {"W124":0,"hatch79":300,"compact84":500,"coupe72":900,"sedan76":1200,"saloon68":1800,"wagon79":2200,"suv90":3000,"cargovan75":1500}
 GUNS = {"Pistolet":500,"Ov miltig'i":1500,"AK-74":2500,"SVD":4000}
-fails = {}
+fails, conns, regs = {}, {}, {}
+HERE = os.path.dirname(os.path.abspath(__file__))
+def th(token): return hashlib.sha256(str(token).encode()).hexdigest()
+
+def tls():
+    # maxfiy kalit faqat serverda yaratiladi va serverdan chiqmaydi
+    d = os.getenv("CERT_DIR", HERE)
+    crt, key = os.path.join(d, "cert.pem"), os.path.join(d, "key.pem")
+    if not os.path.exists(key):
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes","-days","1825","-subj","/CN=xuss.net",
+                        "-addext","subjectAltName=DNS:xuss.net","-keyout",key,"-out",crt], check=True, capture_output=True)
+        os.chmod(key, 0o600)
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(crt, key)
+    return ctx
 
 def reply(name, data, token=None, error=""):
     return json.dumps({"type":"acc","ok":not error,"error":error,"name":name,"token":token, **data})
 def bad(error): return json.dumps({"type":"acc","ok":False,"error":error})
 def digest(pw, salt): return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 100_000)
 def find(token):
-    return db.execute("SELECT name,data FROM u WHERE token=?", (str(token),)).fetchone() if token else None
+    return db.execute("SELECT name,data FROM u WHERE token=? AND json_extract(data,'$.exp')>?", (th(token), time.time())).fetchone() if token else None
 
-async def account(m):
+async def account(m, ip):
     if "auth" in m:
         name, pw = str(m.get("user","")).strip(), str(m.get("pass",""))
         if not (3 <= len(name) <= 16 and name.replace("_","").isalnum()): return bad("Login: 3-16 harf yoki raqam")
@@ -31,10 +48,13 @@ async def account(m):
         token = secrets.token_hex(24)
         if m["auth"] == "register":
             if row: return bad("Bu login band")
+            recent = [t for t in regs.get(ip, []) if time.time() - t < 3600]
+            if len(recent) >= 5: return bad("Juda ko'p ro'yxatdan o'tish. Keyinroq urining")
+            regs[ip] = recent + [time.time()]
             salt = os.urandom(16)
-            data = {"money":0,"owned":["W124"],"guns":[],"fuel":100.0,"damage":0.0}
+            data = {"money":0,"owned":["W124"],"guns":[],"fuel":100.0,"damage":0.0,"exp":time.time()+30*86400}
             h = await asyncio.to_thread(digest, pw, salt)
-            try: db.execute("INSERT INTO u VALUES(?,?,?,?,?)", (name,salt,h,token,json.dumps(data)))
+            try: db.execute("INSERT INTO u VALUES(?,?,?,?,?)", (name,salt,h,th(token),json.dumps(data)))
             except sqlite3.IntegrityError: return bad("Bu login band")
         else:
             key, now = name.lower(), time.monotonic()
@@ -44,7 +64,8 @@ async def account(m):
                 fails[key] = tries + [now]
                 return bad("Login yoki parol xato")
             data, name = json.loads(row[2]), row[3]
-            db.execute("UPDATE u SET token=? WHERE name=?", (token,name))
+            data["exp"] = time.time() + 30*86400
+            db.execute("UPDATE u SET token=?, data=? WHERE name=?", (th(token), json.dumps(data), name))
         db.commit()
         return reply(name, data, token)
     row = find(m.get("token"))
@@ -94,13 +115,21 @@ def nearby(p):
 
 async def handle(ws):
     me = None
+    ip = (ws.remote_address or ["?"])[0]
+    if conns.get(ip, 0) >= 8: return
+    conns[ip] = conns.get(ip, 0) + 1
+    window, count = 0, 0
     try:
         async for raw in ws:
+            sec = int(time.monotonic())
+            if sec != window: window, count = sec, 0
+            count += 1
+            if count > 40: break      # spam
             m = json.loads(raw)
             if not isinstance(m, dict): continue
             now = time.monotonic()
             if "auth" in m or ("token" in m and "lat" not in m):
-                await ws.send(await account(m))
+                await ws.send(await account(m, ip))
                 continue
             if "chat" in m:
                 text = str(m["chat"]).strip()[:120]
@@ -114,7 +143,7 @@ async def handle(ws):
                 if len(players) >= 50: break
                 row = find(m.get("token"))
                 if row: m["name"] = row[0]
-                elif db.execute("SELECT 1 FROM u WHERE name=?", (str(m.get("name", "")),)).fetchone(): m["name"] = "Mehmon"
+                else: m["name"] = "Mehmon %d" % (hash(ip) % 1000)
                 me = {"id": next(ids), "ws": ws, "name": str(m.get("name", "Haydovchi"))[:16], "car": str(m.get("car", "W124"))[:16],
                       "lat": m["lat"], "lon": m["lon"], "yaw": m["yaw"], "v": 0.0, "t": now}
                 players[me["id"]] = me
@@ -130,6 +159,7 @@ async def handle(ws):
     except Exception:
         pass
     finally:
+        conns[ip] -= 1
         if me:
             grid.get(cell(me), set()).discard(me["id"])
             players.pop(me["id"], None)
@@ -143,7 +173,7 @@ async def tick():
             except Exception: pass
 
 async def main():
-    async with serve(handle, os.getenv("HOST", "0.0.0.0"), int(os.getenv("PORT", "8765")), max_size=2048, ping_interval=10, ping_timeout=20):
+    async with serve(handle, os.getenv("HOST", "0.0.0.0"), int(os.getenv("PORT", "8765")), ssl=tls(), max_size=2048, ping_interval=10, ping_timeout=20):
         await tick()
 
 if __name__ == "__main__":
