@@ -565,6 +565,10 @@ func _exit_tree() -> void:
 	if is_instance_valid(w124) and w124.get_parent() == null:
 		w124.free()
 
+func more_fuel() -> float: return extras.fuel
+func more_damage() -> float: return extras.damage
+func wallet(r: Dictionary) -> void: extras.wallet(r)
+
 func set_wheels() -> void:
 	if vehicle == w124:
 		wheels = w124.wheels

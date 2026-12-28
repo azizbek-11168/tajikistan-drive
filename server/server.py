@@ -1,11 +1,78 @@
 """Tajikistan Drive multiplayer. Ishga tushirish: pip install websockets && python server.py
 Muhit: HOST (0.0.0.0), PORT (8765)"""
+import sqlite3, hashlib, hmac, secrets
 import asyncio, json, math, os, time, itertools
 from websockets.asyncio.server import serve, broadcast
 
 CELL = 0.01            # ~1 km panjara
 MAX_SPEED = 90.0       # m/s
 players, grid, ids = {}, {}, itertools.count(1)
+
+# Akkauntlar: parol xeshlanadi, balans faqat serverda o'zgaradi
+db = sqlite3.connect(os.getenv("DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "game.db")))
+db.execute("CREATE TABLE IF NOT EXISTS u(name TEXT PRIMARY KEY COLLATE NOCASE, salt BLOB, hash BLOB, token TEXT, data TEXT)")
+CARS = {"W124":0,"hatch79":300,"compact84":500,"coupe72":900,"sedan76":1200,"saloon68":1800,"wagon79":2200,"suv90":3000,"cargovan75":1500}
+GUNS = {"Pistolet":500,"Ov miltig'i":1500,"AK-74":2500,"SVD":4000}
+fails = {}
+
+def reply(name, data, token=None, error=""):
+    return json.dumps({"type":"acc","ok":not error,"error":error,"name":name,"token":token, **data})
+def bad(error): return json.dumps({"type":"acc","ok":False,"error":error})
+def digest(pw, salt): return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 100_000)
+def find(token):
+    return db.execute("SELECT name,data FROM u WHERE token=?", (str(token),)).fetchone() if token else None
+
+async def account(m):
+    if "auth" in m:
+        name, pw = str(m.get("user","")).strip(), str(m.get("pass",""))
+        if not (3 <= len(name) <= 16 and name.replace("_","").isalnum()): return bad("Login: 3-16 harf yoki raqam")
+        if not 6 <= len(pw) <= 64: return bad("Parol kamida 6 belgi")
+        row = db.execute("SELECT salt,hash,data,name FROM u WHERE name=?", (name,)).fetchone()
+        token = secrets.token_hex(24)
+        if m["auth"] == "register":
+            if row: return bad("Bu login band")
+            salt = os.urandom(16)
+            data = {"money":0,"owned":["W124"],"guns":[],"fuel":100.0,"damage":0.0}
+            h = await asyncio.to_thread(digest, pw, salt)
+            try: db.execute("INSERT INTO u VALUES(?,?,?,?,?)", (name,salt,h,token,json.dumps(data)))
+            except sqlite3.IntegrityError: return bad("Bu login band")
+        else:
+            key, now = name.lower(), time.monotonic()
+            tries = [t for t in fails.get(key, []) if now - t < 60]
+            if len(tries) >= 8: return bad("Ko'p urinish. 1 daqiqa kuting")
+            if not row or not hmac.compare_digest(row[1], await asyncio.to_thread(digest, pw, row[0])):
+                fails[key] = tries + [now]
+                return bad("Login yoki parol xato")
+            data, name = json.loads(row[2]), row[3]
+            db.execute("UPDATE u SET token=? WHERE name=?", (token,name))
+        db.commit()
+        return reply(name, data, token)
+    row = find(m.get("token"))
+    if not row: return bad("token")
+    name, data = row[0], json.loads(row[1])
+    error, now = "", time.time()
+    d = m.get("delta", 0)
+    if isinstance(d, int):
+        if d > 0:   # daromad cheklangan: zaxira 3000, sekundiga 10
+            room = min(3000, data.get("room", 3000) + (now - data.get("at", now)) * 10)
+            d = min(d, int(room))
+            data["room"], data["at"] = room - d, now
+        data["money"] = max(0, data["money"] + d)
+    for k in ("fuel","damage"):
+        if isinstance(m.get(k), (int,float)) and 0 <= m[k] <= 100: data[k] = m[k]
+    item = m.get("buy")
+    if item:
+        item = str(item)
+        bag, price = ("owned", CARS.get(item)) if item in CARS else ("guns", GUNS.get(item))
+        if price is None: error = "Bunday mahsulot yo'q"
+        elif item in data[bag]: error = "Allaqachon sotib olingan"
+        elif data["money"] < price: error = "Pul yetmaydi"
+        else:
+            data["money"] -= price
+            data[bag].append(item)
+    db.execute("UPDATE u SET data=? WHERE name=?", (json.dumps(data), name))
+    db.commit()
+    return reply(name, data, error=error)
 
 def cell(p): return (int(p["lat"] // CELL), int(p["lon"] // CELL))
 def meters(a, b):
@@ -32,6 +99,9 @@ async def handle(ws):
             m = json.loads(raw)
             if not isinstance(m, dict): continue
             now = time.monotonic()
+            if "auth" in m or ("token" in m and "lat" not in m):
+                await ws.send(await account(m))
+                continue
             if "chat" in m:
                 text = str(m["chat"]).strip()[:120]
                 if me and text and now - me.get("ct", 0) >= 1:
@@ -42,6 +112,9 @@ async def handle(ws):
             if not valid(m): continue
             if me is None:
                 if len(players) >= 50: break
+                row = find(m.get("token"))
+                if row: m["name"] = row[0]
+                elif db.execute("SELECT 1 FROM u WHERE name=?", (str(m.get("name", "")),)).fetchone(): m["name"] = "Mehmon"
                 me = {"id": next(ids), "ws": ws, "name": str(m.get("name", "Haydovchi"))[:16], "car": str(m.get("car", "W124"))[:16],
                       "lat": m["lat"], "lon": m["lon"], "yaw": m["yaw"], "v": 0.0, "t": now}
                 players[me["id"]] = me

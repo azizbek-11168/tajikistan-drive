@@ -37,6 +37,10 @@ func button(parent: Node, text: String, rect: Rect2, color: Color, f: Callable) 
 	return b
 
 func _ready() -> void:
+	var saved := ConfigFile.new()
+	saved.load("user://save.cfg")
+	if saved.get_value("s", "token", "") == "" and not OS.has_environment("SHOT"):
+		add_child.call_deferred(preload("res://auth.gd").new())
 	cfg.load("user://save.cfg")
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
@@ -126,10 +130,12 @@ func _unhandled_input(e: InputEvent) -> void:
 func press_start() -> void:
 	var n: String = CARS[index]
 	if not n in owned():
-		var money: int = cfg.get_value("s", "money", 0)
-		if money < price[n]: return
-		cfg.set_value("s", "money", money - price[n])
-		cfg.set_value("s", "owned", owned() + [n])
+		var Api = preload("res://api.gd")
+		var r: Dictionary = await Api.ask(get_tree(), Api.url(cfg), {"token": cfg.get_value("s", "token", ""), "buy": n})
+		if r.has("money"): Api.store(cfg, r)
+		if not r.get("ok", false):
+			if r.get("error", "") == "token": add_child(preload("res://auth.gd").new())
+			return
 		cfg.save("user://save.cfg")
 		show_car(index)
 		return

@@ -223,6 +223,7 @@ func close() -> void:
 func menu() -> void:
 	var b := open("TAJIKISTAN DRIVE")
 	b.add_child(say("Puli: %d сомонӣ" % g.money, 18))
+	btn(b, "QUROL DO‘KONI", gun_shop)
 	btn(b, "O‘YNASH", close)
 	btn(b, "XARITA", show_map)
 	btn(b, "POYGA", func():
@@ -297,9 +298,9 @@ func garage() -> void:
 	for n in PRICE:
 		btn(b, "%s — %s" % [n, "tanlash" if n in owned else "%d сомонӣ" % PRICE[n]], func():
 			if not n in owned:
-				if g.money < PRICE[n]: return
-				g.money -= PRICE[n]
-				owned.append(n)
+				g.net.sync(n)
+				close()
+				return
 			g.select_car(n)
 			save()
 			close())
@@ -355,6 +356,27 @@ func apply() -> void:
 	g.env.tonemap_exposure = 0.85 if quality > 0 else 0.95
 	g.env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if quality > 0 else Environment.AMBIENT_SOURCE_SKY
 	g.env.ambient_light_color = Color("0d1322") if g.night else Color("9c968c")
+
+var guns: Array = []
+const GUNS := {"Pistolet": 500, "Ov miltig‘i": 1500, "AK-74": 2500, "SVD": 4000}
+
+func wallet(r: Dictionary) -> void:
+	owned = r.owned
+	guns = r.guns
+	var f := ConfigFile.new()
+	f.load("user://save.cfg")
+	preload("res://api.gd").store(f, r)
+
+func gun_shop() -> void:
+	var b := open("QUROL DO‘KONI")
+	b.add_child(say("Balans: %d сомонӣ" % g.money, 18))
+	for n in GUNS:
+		var key: String = n.replace("‘", "'")
+		btn(b, "%s — %s" % [n, "sizda bor" if key in guns else "%d сомонӣ" % GUNS[n]], func():
+			if key in guns or g.money < GUNS[n]: return
+			g.net.sync(key)
+			close())
+	btn(b, "ORQAGA", menu)
 
 func save() -> void:
 	var f := ConfigFile.new()

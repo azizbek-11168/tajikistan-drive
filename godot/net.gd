@@ -10,6 +10,20 @@ var send_t := 0.0
 var retry := 0.0
 var hello := false
 var got := {}
+var token := ""
+var synced := 0
+var sent_money := 0
+var waiting := false
+var sync_t := 0.0
+
+func sync(item := "") -> void:
+	if token == "" or not ws or ws.get_ready_state() != WebSocketPeer.STATE_OPEN or (waiting and item == ""): return
+	var msg := {"token": token, "delta": 0 if waiting else g.money - synced, "fuel": g.more_fuel(), "damage": g.more_damage()}
+	if item != "": msg.buy = item
+	sent_money = g.money
+	synced = g.money
+	waiting = true
+	ws.send_text(JSON.stringify(msg))
 var log: Label
 var lines: Array[String] = []
 
@@ -56,6 +70,12 @@ func local(lat: float, lon: float) -> Vector3:
 func connect_now() -> void:
 	ws = WebSocketPeer.new()
 	hello = false
+	waiting = false
+	sync_t = 1.0
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	token = cfg.get_value("s", "token", "")
+	synced = g.money
 	if ws.connect_to_url(url) != OK: ws = null
 
 func status() -> String:
@@ -73,16 +93,26 @@ func _process(dt: float) -> void:
 		return
 	ws.poll()
 	if ws.get_ready_state() != WebSocketPeer.STATE_OPEN: return
+	sync_t -= dt
+	if sync_t <= 0:
+		sync_t = 2.0
+		sync()
 	send_t -= dt
 	if send_t <= 0:
 		send_t = 0.1
 		var ll := lat_lon(g.car.position)
-		ws.send_text(JSON.stringify({"name": user, "car": g.vehicle.get_meta("name", "W124"), "lat": ll.x, "lon": ll.y, "yaw": g.yaw, "v": g.v}))
+		ws.send_text(JSON.stringify({"token": token, "name": user, "car": g.vehicle.get_meta("name", "W124"), "lat": ll.x, "lon": ll.y, "yaw": g.yaw, "v": g.v}))
 	while ws.get_available_packet_count() > 0:
 		var m: Variant = JSON.parse_string(ws.get_packet().get_string_from_utf8())
 		if m is Dictionary and m.get("type") == "near":
 			online = int(m.online)
 			apply(m.players)
+		elif m is Dictionary and m.get("type") == "acc" and m.has("money"):
+			waiting = false
+			g.money = int(m.money) + (g.money - sent_money)
+			synced = int(m.money)
+			sent_money = synced
+			g.wallet(m)
 		elif m is Dictionary and m.get("type") == "chat":
 			lines.append("%s: %s" % [m.name, m.text])
 			while lines.size() > 5: lines.remove_at(0)
