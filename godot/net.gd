@@ -76,7 +76,7 @@ func connect_now() -> void:
 	cfg.load("user://save.cfg")
 	token = cfg.get_value("s", "token", "")
 	synced = g.money
-	if ws.connect_to_url(url) != OK: ws = null
+	if ws.connect_to_url(url.replace("ws://", "wss://"), preload("res://api.gd").tls()) != OK: ws = null
 
 func status() -> String:
 	if url == "": return "Oflayn"
@@ -113,6 +113,16 @@ func _process(dt: float) -> void:
 			synced = int(m.money)
 			sent_money = synced
 			g.wallet(m)
+		elif m is Dictionary and m.get("type") == "acc" and m.get("error", "") == "token":
+			# sessiya eskirgan: qaytadan kirish kerak
+			var cfg := ConfigFile.new()
+			cfg.load("user://save.cfg")
+			cfg.set_value("s", "token", "")
+			cfg.save("user://save.cfg")
+			token = ""
+			get_tree().paused = false
+			get_tree().change_scene_to_file("res://garage.tscn")
+			return
 		elif m is Dictionary and m.get("type") == "chat":
 			lines.append("%s: %s" % [m.name, m.text])
 			while lines.size() > 5: lines.remove_at(0)

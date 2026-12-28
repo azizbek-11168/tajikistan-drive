@@ -130,6 +130,7 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 	if not is_instance_valid(root): return
 	for key in g.tools:
 		var mi := MeshInstance3D.new()
+		if key.begins_with("wall"): g.tools[key].generate_tangents()
 		mi.mesh = g.tools[key].commit()
 		mi.material_override = g.mats[key]
 		root.add_child(mi)

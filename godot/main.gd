@@ -142,7 +142,7 @@ func build_world() -> void:
 	style = "london" if absf(lon0) < 2 and lat0 > 50 else ("newyork" if lon0 < -60 else ("tokyo" if lon0 > 130 else "asia"))
 	var colors: Array = {"asia": ["e6d3b0", "d9a98c", "ece5d6", "d3bd8f"], "london": ["8e4a36", "a15b40", "d6ccbc", "7a4332"], "newyork": ["6e4334", "7d8791", "3f5f78", "b09a7e"], "tokyo": ["e4e4e0", "bfc3c4", "d8d2c4", "9fa6ad"]}[style]
 	for i in 4:
-		mats["wall%d" % i] = mat(Color.WHITE, paint(256, 256, func(img: Image): facade(img, Color(colors[i]))))
+		mats["wall%d" % i] = wall_mat(Color(colors[i]))
 	mats["base"] = mat(Color.WHITE, paint(256, 64, func(img: Image):
 		img.fill(Color(colors[1]).darkened(0.35))
 		for x in 4:
@@ -177,6 +177,28 @@ func pause_if(slow: bool) -> void:
 		slice = Time.get_ticks_usec()
 
 var style := "asia"
+
+func wall_mat(base: Color) -> StandardMaterial3D:
+	var img := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	facade(img, base)
+	var rough := Image.create(256, 256, false, Image.FORMAT_L8)
+	var height := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	for y in 256:
+		for x in 256:
+			var c := img.get_pixel(x, y)
+			var glass := c.b > c.r + 0.08
+			rough.set_pixel(x, y, Color(0.45, 0.45, 0.45) if glass else Color(0.9, 0.9, 0.9))
+			var h := 0.15 if glass else c.get_luminance()
+			height.set_pixel(x, y, Color(h, h, h))
+			if not glass:
+				img.set_pixel(x, y, c * (0.94 + randf() * 0.1))
+	height.bump_map_to_normal_map(4.0)
+	for t in [img, rough, height]: t.generate_mipmaps()
+	var m := mat(Color.WHITE, ImageTexture.create_from_image(img), 1.0)
+	m.roughness_texture = ImageTexture.create_from_image(rough)
+	m.normal_enabled = true
+	m.normal_texture = ImageTexture.create_from_image(height)
+	return m
 
 # bitta qavat 3.2 m, rasmda 4 qavat x 4 deraza
 func facade(img: Image, base: Color) -> void:
@@ -297,6 +319,7 @@ func load_chunk(c: Vector2i, slow := false) -> Node3D:
 		if done % 20 == 0: await pause_if(slow)
 	for key in tools:
 		var mi := MeshInstance3D.new()
+		if key.begins_with("wall"): tools[key].generate_tangents()
 		mi.mesh = tools[key].commit()
 		mi.material_override = mats[key]
 		root.add_child(mi)
@@ -785,7 +808,7 @@ func _ready() -> void:
 	net = preload("res://net.gd").new()
 	net.g = self
 	var srv: String = cfg.get_value("s", "server", "")
-	net.url = "" if srv == "-" else (srv if srv != "" else "ws://xuss.net:20127")
+	net.url = "" if srv == "-" else (srv if srv != "" else "wss://xuss.net:20127")
 	if OS.has_environment("SHOT"): net.url = ""
 	net.user = cfg.get_value("s", "name", "Haydovchi")
 	add_child(net)
