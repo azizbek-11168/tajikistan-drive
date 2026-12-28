@@ -1,0 +1,4 @@
+Душанбе: yo'l 175, bino 0 
+Хуҷанд: yo'l 151, bino 0 
+Тошкент: yo'l 316, bino 0 
+qidiruv: [["Samarqand shahri, Samarqand Viloyati, 140000, Oʻzbekiston", 39.6550017, 66.9756954]] 
