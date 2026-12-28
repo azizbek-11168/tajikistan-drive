@@ -709,6 +709,11 @@ func _ready() -> void:
 		for s in segs:
 			if start.is_empty() or s[0].length() < start[0].length(): start = s
 	var d: Vector3 = start[1]
+	# hamma bir nuqtada paydo bo'lmasin: markazdagi tasodifiy ko'cha
+	var spots := nearby(Vector3.ZERO, 2).filter(func(s): return s[3] > 10 and s[2] > 20)
+	if not spots.is_empty():
+		start = spots.pick_random()
+		d = start[1]
 	car.position = start[0] + Vector3(d.z, 0, -d.x) * 3
 	yaw = atan2(d.x, d.z)
 	vehicle = model

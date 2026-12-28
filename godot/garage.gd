@@ -147,11 +147,6 @@ func destinations() -> void:
 	geo = preload("res://geo.gd").new()
 	panel.add_child(geo)
 	var x := size.x / 2 - 420
-	var edit := LineEdit.new()
-	edit.placeholder_text = "Shahar, davlat yoki ko‘cha…"
-	edit.position = Vector2(x, 70)
-	edit.size = Vector2(300, 52)
-	panel.add_child(edit)
 	var user := LineEdit.new()
 	user.placeholder_text = "Ismingiz"
 	user.text = cfg.get_value("s", "name", "")
@@ -169,41 +164,17 @@ func destinations() -> void:
 	status.text = "Ma’lumot © OpenStreetMap"
 	status.position = Vector2(x, size.y - 66)
 	panel.add_child(status)
-	var results := VBoxContainer.new()
-	results.position = Vector2(x, 140)
-	panel.add_child(results)
-	var go := func(label: String, lat: float, lon: float):
-		if busy: return
+	var title := Label.new()
+	title.text = "TAJIKISTAN DRIVE 3D CITY\nHamma o‘yinchilar bitta shaharda"
+	title.add_theme_font_size_override("font_size", 34)
+	title.position = Vector2(x, 120)
+	panel.add_child(title)
+	button(panel, "O‘YNASH", Rect2(x, 260, 300, 72), Color("15803d"), func():
 		cfg.set_value("s", "name", user.text.strip_edges())
 		cfg.set_value("s", "server", server.text.strip_edges())
 		cfg.save("user://save.cfg")
-		if label != "":
-			busy = true
-			status.text = label + ": yo‘llar yuklanmoqda…"
-			var data: Dictionary = await geo.fetch(lat, lon, "roads")
-			busy = false
-			if data.is_empty():
-				status.text = geo.error
-				return
-			data["lat"] = lat
-			data["lon"] = lon
-			geo.activate(data, label)
+		DirAccess.remove_absolute("user://active.json")
 		status.text = "Dunyo ochilmoqda…"
 		await get_tree().process_frame
-		get_tree().change_scene_to_file("res://main.tscn")
-	button(panel, "QIDIRISH", Rect2(x + 310, 70, 130, 52), Color("1d4ed8"), func():
-		if busy or edit.text.strip_edges() == "": return
-		status.text = "Qidirilmoqda…"
-		var found: Array = await geo.search(edit.text)
-		status.text = geo.error if found.is_empty() else "Natijani tanlang"
-		for c in results.get_children(): c.queue_free()
-		for f in found:
-			button(results, f[0].left(44), Rect2(0, 0, 440, 46), Color("1e293b"), func(): go.call(f[0].get_slice(",", 0), f[1], f[2])))
-	var i := 0
-	for c in geo.PRESETS:
-		button(panel, c[0], Rect2(x + 480 + (i % 2) * 185, 70 + (i / 2) * 64, 175, 52), Color("1e293b"), func(): go.call(c[0], c[1], c[2]))
-		i += 1
-	button(panel, "To‘liq Dushanbe (oflayn xarita)", Rect2(x + 480, 70 + 4 * 64, 360, 52), Color("15803d"), func():
-		DirAccess.remove_absolute("user://active.json")
-		go.call("", 0.0, 0.0))
+		get_tree().change_scene_to_file("res://main.tscn"))
 	button(panel, "‹ Garaj", Rect2(x, 14, 130, 44), Color("334155"), func(): panel.queue_free())

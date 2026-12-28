@@ -10,6 +10,42 @@ var send_t := 0.0
 var retry := 0.0
 var hello := false
 var got := {}
+var log: Label
+var lines: Array[String] = []
+
+func _ready() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 5
+	add_child(layer)
+	log = Label.new()
+	log.position = Vector2(24, 150)
+	log.add_theme_constant_override("outline_size", 8)
+	log.add_theme_color_override("font_outline_color", Color.BLACK)
+	layer.add_child(log)
+	var edit := LineEdit.new()
+	edit.placeholder_text = "Xabar yozing…"
+	edit.max_length = 120
+	edit.position = Vector2(360, 70)
+	edit.size = Vector2(420, 48)
+	edit.visible = false
+	layer.add_child(edit)
+	var b := Button.new()
+	b.text = "CHAT"
+	b.position = Vector2(720, 10)
+	b.size = Vector2(96, 48)
+	b.focus_mode = Control.FOCUS_NONE
+	layer.add_child(b)
+	b.pressed.connect(func():
+		edit.visible = not edit.visible
+		if edit.visible: edit.grab_focus())
+	edit.text_submitted.connect(func(t: String):
+		say(t)
+		edit.clear()
+		edit.visible = false)
+
+func say(t: String) -> void:
+	if ws and ws.get_ready_state() == WebSocketPeer.STATE_OPEN and t.strip_edges() != "":
+		ws.send_text(JSON.stringify({"chat": t}))
 
 func lat_lon(p: Vector3) -> Vector2:
 	return Vector2(g.lat0 - p.z / 111320.0, g.lon0 + p.x / (111320.0 * cos(deg_to_rad(g.lat0))))
@@ -47,6 +83,10 @@ func _process(dt: float) -> void:
 		if m is Dictionary and m.get("type") == "near":
 			online = int(m.online)
 			apply(m.players)
+		elif m is Dictionary and m.get("type") == "chat":
+			lines.append("%s: %s" % [m.name, m.text])
+			while lines.size() > 5: lines.remove_at(0)
+			log.text = "\n".join(lines)
 		elif m is Dictionary and m.get("type") == "correct":
 			g.car.position = local(m.lat, m.lon)
 	for o in others.values():
@@ -59,6 +99,8 @@ func apply(list: Array) -> void:
 	for p in list:
 		var id := int(p.id)
 		var at := local(p.lat, p.lon)
+		# mashinasini almashtirgan bo'lsa, qaytadan yasaymiz
+		if others.has(id) and others[id].car != p.car: drop(id)
 		if not others.has(id):
 			var car: String = p.car if p.car in g.CARS else "sedan76"
 			var node: Node3D = g.make_car(car, false)
@@ -69,7 +111,7 @@ func apply(list: Array) -> void:
 			tag.pixel_size = 0.01
 			tag.outline_size = 10
 			node.add_child(tag)
-			others[id] = {"node": node, "tag": tag, "name": p.name}
+			others[id] = {"node": node, "tag": tag, "name": p.name, "car": p.car}
 		var o: Dictionary = others[id]
 		o.goal = at
 		o.yaw = float(p.yaw)

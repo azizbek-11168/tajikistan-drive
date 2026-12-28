@@ -110,4 +110,4 @@ func activate(data: Dictionary, place: String) -> void:
 	FileAccess.open(ACTIVE, FileAccess.WRITE).store_string(JSON.stringify(data))
 
 static func map_text() -> String:
-	return FileAccess.get_file_as_string(ACTIVE if FileAccess.file_exists(ACTIVE) else "res://map.json")
+	return FileAccess.get_file_as_string("res://map.json")  # bitta umumiy shahar

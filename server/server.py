@@ -1,7 +1,7 @@
 """Tajikistan Drive multiplayer. Ishga tushirish: pip install websockets && python server.py
 Muhit: HOST (0.0.0.0), PORT (8765)"""
 import asyncio, json, math, os, time, itertools
-from websockets.asyncio.server import serve
+from websockets.asyncio.server import serve, broadcast
 
 CELL = 0.01            # ~1 km panjara
 MAX_SPEED = 90.0       # m/s
@@ -30,8 +30,16 @@ async def handle(ws):
     try:
         async for raw in ws:
             m = json.loads(raw)
-            if not isinstance(m, dict) or not valid(m): continue
+            if not isinstance(m, dict): continue
             now = time.monotonic()
+            if "chat" in m:
+                text = str(m["chat"]).strip()[:120]
+                if me and text and now - me.get("ct", 0) >= 1:
+                    me["ct"] = now
+                    out = json.dumps({"type": "chat", "name": me["name"], "text": text})
+                    broadcast([p["ws"] for p in players.values()], out)
+                continue
+            if not valid(m): continue
             if me is None:
                 if len(players) >= 50: break
                 me = {"id": next(ids), "ws": ws, "name": str(m.get("name", "Haydovchi"))[:16], "car": str(m.get("car", "W124"))[:16],
