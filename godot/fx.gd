@@ -61,25 +61,23 @@ func setup(game) -> void:
 	g.add_child(leaves)
 
 func plant(root: Node3D, trees: Array) -> void:
-	var groups := [[], [], [], []]
-	var stems := []
+	var groups := [[], [], []]
 	for t in trees:
-		var k := absi(int(t.x * 7 + t.z * 3)) % 4
-		var s := randf_range(0.8, 1.25)
-		groups[k].append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * s), t + Vector3(0, [4.4, 5.6, 4.0, 4.2][k] * s, 0)))
-		stems.append(Transform3D(Basis().scaled(Vector3(s, s, s)), t + Vector3(0, 1.6 * s, 0)))
-	for i in 5:
-		var list: Array = stems if i == 4 else groups[i]
-		if list.is_empty(): continue
+		var k := absi(int(t.x * 7 + t.z * 3)) % 3
+		var s := randf_range(0.85, 1.15)
+		groups[k].append(Transform3D(Basis(Vector3.UP, randf() * TAU).scaled(Vector3.ONE * s), t))
+	var list: Array = preload("res://trees.gd").meshes()
+	for i in 3:
+		if groups[i].is_empty(): continue
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = g.trunk if i == 4 else crowns[i]
-		mm.instance_count = list.size()
-		for j in list.size(): mm.set_instance_transform(j, list[j])
-		var n := MultiMeshInstance3D.new()
-		n.multimesh = mm
-		if i == 4: n.material_override = g.mat(Color("5b4030"))
-		root.add_child(n)
+		mm.mesh = list[i]
+		mm.instance_count = groups[i].size()
+		for n in groups[i].size(): mm.set_instance_transform(n, groups[i][n])
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		node.visibility_range_end = 260.0
+		root.add_child(node)
 
 # binolar: tekshiruv 2D shakllar bo'yicha, ichidan o'tib bo'lmaydi
 func solid(p: Vector3) -> bool:
