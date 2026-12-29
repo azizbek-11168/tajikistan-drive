@@ -81,6 +81,28 @@ async def account(m, ip):
         data["money"] = max(0, data["money"] + d)
     for k in ("fuel","damage"):
         if isinstance(m.get(k), (int,float)) and 0 <= m[k] <= 100: data[k] = m[k]
+    # bank: omonat kuniga 1%, qarz kuniga 5%
+    for k, at, rate in (("dep","dep_at",0.01), ("loan","loan_at",0.05)):
+        days = int((now - data.get(at, now)) // 86400)
+        if data.get(k, 0) and days > 0:
+            data[k] = int(data[k] * (1 + rate) ** min(days, 60))
+            data[at] += days * 86400
+    op, n = m.get("bank"), m.get("n")
+    if op and type(n) is int and 0 < n <= 100000:
+        dep, loan = data.get("dep", 0), data.get("loan", 0)
+        if op == "dep" and data["money"] >= n:
+            data.update(money=data["money"]-n, dep=dep+n, dep_at=data.get("dep_at", now) if dep else now)
+        elif op == "wd" and dep >= n: data.update(money=data["money"]+n, dep=dep-n)
+        elif op == "loan" and not loan and n <= 5000: data.update(money=data["money"]+n, loan=n, loan_at=now)
+        elif op == "pay" and min(n, loan, data["money"]) > 0:
+            paid = min(n, loan, data["money"])
+            data.update(money=data["money"]-paid, loan=loan-paid)
+        else: error = "Amalni bajarib bo'lmadi"
+    if m.get("rob"):
+        if now - data.get("rob_at", 0) >= 600:
+            data["money"] += secrets.randbelow(1501) + 1500
+            data["rob_at"] = now
+        else: error = "Seyf hali bo'sh"
     item = m.get("buy")
     if item:
         item = str(item)

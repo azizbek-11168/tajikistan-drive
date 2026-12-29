@@ -28,6 +28,7 @@ var hero: Dictionary
 var vehicle: Node3D
 var foot := false
 var bank: Node3D
+var combat: Control
 var stick: Control
 var lift_btn: Button
 var hero_yaw := 0.0
@@ -600,6 +601,9 @@ func stick_ui() -> void:
 	for layer in find_children("*", "CanvasLayer", true, false):
 		if layer.get_children().any(func(n): return n is TouchScreenButton and n.action == "gas"):
 			layer.add_child(stick)
+			combat = preload("res://combat.gd").new()
+			combat.g = self
+			layer.add_child(combat)
 			return
 
 func set_wheels() -> void:
@@ -862,9 +866,10 @@ func _physics_process(dt: float) -> void:
 		hero_yaw += (Input.get_axis("right", "left") - j.x) * 2.4 * dt
 		var go := Input.get_action_strength("gas") * 3.0 - Input.get_action_strength("brake") * 1.4
 		if j.y != 0: go = -j.y * (3.4 if j.y < 0 else 1.6)
+		if combat and combat.crouch: go *= 0.45
 		var step: Vector3 = hero.node.position + Vector3(sin(hero_yaw), 0, cos(hero_yaw)) * go * dt
 		if not fx.solid(step): hero.node.position = step
-		hero.node.position.y = bank.ground(hero.node.position)
+		hero.node.position.y = bank.ground(hero.node.position) + (combat.jump if combat else 0.0)
 		hero.node.rotation.y = hero_yaw
 		hero.ph += absf(go) * dt * 2.6
 		walk_pose(hero, go != 0)

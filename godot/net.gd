@@ -16,10 +16,11 @@ var sent_money := 0
 var waiting := false
 var sync_t := 0.0
 
-func sync(item := "") -> void:
-	if token == "" or not ws or ws.get_ready_state() != WebSocketPeer.STATE_OPEN or (waiting and item == ""): return
+func sync(item := "", extra := {}) -> void:
+	if token == "" or not ws or ws.get_ready_state() != WebSocketPeer.STATE_OPEN or (waiting and item == "" and extra.is_empty()): return
 	var msg := {"token": token, "delta": 0 if waiting else g.money - synced, "fuel": g.more_fuel(), "damage": g.more_damage()}
 	if item != "": msg.buy = item
+	msg.merge(extra)
 	sent_money = g.money
 	synced = g.money
 	waiting = true

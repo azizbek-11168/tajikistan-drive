@@ -1,0 +1,246 @@
+extends Control
+# piyoda tugmalari, bank xizmatlari va bank o'g'irligi
+var g: Node
+var jump := 0.0
+var vy := 0.0
+var crouch := false
+var hp := 100.0
+var alarm := false
+var loot := false
+var guards := []
+var people := []
+var world: Node3D
+var atm := Vector3.ZERO
+var note := ""
+var note_t := 0.0
+var cool := 0.0
+var keys := []
+
+func at(x: float, z: float, y := 0.45) -> Vector3:
+	return g.bank.transform * Vector3(x, y, z)
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	world = Node3D.new()
+	g.add_child(world)
+	atm = at(9, 11.4)
+	build_atm()
+	for p in [Vector2(-2.6, 8), Vector2(2.6, 8), Vector2(-13, -3), Vector2(8, -6)]:
+		var n: Node3D = load("res://guard.glb").instantiate()
+		var root := Node3D.new()
+		world.add_child(root)
+		root.add_child(n)
+		var sk: Skeleton3D = n.find_children("*", "Skeleton3D", true, false)[0]
+		var top := -1e9
+		var low := 1e9
+		for i in sk.get_bone_count():
+			var y: float = (sk.global_transform * sk.get_bone_global_pose(i).origin).y - root.global_position.y
+			top = maxf(top, y)
+			low = minf(low, y)
+		var k := 1.75 / maxf(0.01, top - low)
+		n.scale *= k
+		n.position.y = -low * k
+		var anim: AnimationPlayer = null
+		var list := n.find_children("*", "AnimationPlayer", true, false)
+		if not list.is_empty(): anim = list[0]
+		root.position = at(p.x, p.y)
+		root.rotation.y = g.bank.rotation.y
+		guards.append({"node": root, "home": root.position, "hp": 100.0, "t": randf() * 2, "anim": anim})
+	var names := ["Male_Adult_01", "Female_Adult_01", "Male_Adult_05", "Female_Adult_04"]
+	for i in 6:
+		var h: Dictionary = g.human(names[i % 4])
+		h.node.position = at(-6 + i * 2.4, 3.5 + (i % 3) * 1.4)
+		h.node.rotation.y = g.bank.rotation.y + PI + randf() - 0.5
+		h.home = h.node.position
+		people.append(h)
+
+func part(size: Vector3, pos: Vector3, color: Color, glow := false) -> void:
+	var m := MeshInstance3D.new()
+	var b := BoxMesh.new()
+	b.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.metallic = 0.5
+	mat.roughness = 0.35
+	if glow:
+		mat.emission_enabled = true
+		mat.emission = color
+	b.material = mat
+	m.mesh = b
+	m.transform = g.bank.transform * Transform3D(Basis(), Vector3(9, 0.45, 11.4) + pos)
+	world.add_child(m)
+
+func build_atm() -> void:
+	part(Vector3(1.0, 1.9, 0.6), Vector3(0, 0.95, 0), Color("0b3d91"))
+	part(Vector3(1.04, 0.28, 0.66), Vector3(0, 1.98, 0), Color("f5b301"), true)
+	part(Vector3(0.74, 0.5, 0.04), Vector3(0, 1.42, 0.31), Color("101418"))
+	part(Vector3(0.66, 0.42, 0.02), Vector3(0, 1.42, 0.335), Color("2a9df4"), true)
+	part(Vector3(0.62, 0.06, 0.24), Vector3(0, 1.02, 0.37), Color("c9ced6"))
+	for x in 3:
+		for y in 3: part(Vector3(0.07, 0.025, 0.05), Vector3(-0.1 + x * 0.1, 1.06, 0.33 + y * 0.065), Color("2b2f36"))
+	part(Vector3(0.42, 0.05, 0.04), Vector3(0, 0.78, 0.31), Color("20e070"), true)
+	var l := Label3D.new()
+	l.text = "BANKOMAT 24/7"
+	l.font_size = 48
+	l.pixel_size = 0.0028
+	l.transform = g.bank.transform * Transform3D(Basis(), Vector3(9, 2.43, 11.74))
+	world.add_child(l)
+
+func say(t: String) -> void:
+	note = t
+	note_t = 3.0
+
+func buttons() -> Array:
+	var s := get_viewport_rect().size
+	var list := [["OT", "O‘Q", Vector2(s.x - 130, s.y - 345), 72.0], ["JUMP", "SAKRA", Vector2(s.x - 300, s.y - 100), 58.0], ["SIT", "O‘TIR", Vector2(s.x - 310, s.y - 235), 58.0]]
+	var p: Vector3 = g.hero.node.position
+	if p.distance_to(atm) < 3.0 or p.distance_to(at(-8, 1.4)) < 3.5: list.append(["BANK", "BANK", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
+	if not loot and not alarm and p.distance_to(at(-8, 1.4)) < 3.5: list.append(["ROB", "O‘MARISH", Vector2(s.x / 2 + 70, s.y - 90), 66.0])
+	return list
+
+func _input(e: InputEvent) -> void:
+	if not visible or not (e is InputEventScreenTouch) or not e.pressed: return
+	for b in keys:
+		if e.position.distance_to(b[2]) <= b[3]:
+			match b[0]:
+				"OT": shoot()
+				"JUMP": if jump <= 0.0: vy = 4.2
+				"SIT": crouch = not crouch
+				"BANK": bank_menu()
+				"ROB": rob()
+
+func shoot() -> void:
+	if cool > 0: return
+	if g.extras.guns.is_empty():
+		say("Qurol yo‘q: MENYU → QUROL DO‘KONI")
+		return
+	cool = 0.35
+	var p: Vector3 = g.hero.node.position
+	var fwd := Vector3(sin(g.hero_yaw), 0, cos(g.hero_yaw))
+	var best = null
+	for q in guards:
+		if q.hp <= 0: continue
+		var d: Vector3 = q.node.position - p
+		if d.length() < 35 and fwd.dot(d.normalized()) > 0.75 and (best == null or d.length() < best.node.position.distance_to(p)): best = q
+	var end: Vector3 = p + fwd * 25 + Vector3.UP * 1.2
+	if best != null:
+		end = best.node.position + Vector3.UP * 1.2
+		best.hp -= 50 if g.extras.guns.size() > 1 else 34
+		if best.hp <= 0:
+			if best.anim: best.anim.stop()
+			best.node.rotation.x = -PI / 2
+			best.node.position.y += 0.2
+	tracer(p + Vector3.UP * 1.3, end, Color("ffd34d"))
+	start_alarm()
+
+func tracer(a: Vector3, b: Vector3, color: Color) -> void:
+	var m := MeshInstance3D.new()
+	var mesh := ImmediateMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = color
+	mesh.surface_begin(Mesh.PRIMITIVE_LINES, mat)
+	mesh.surface_add_vertex(a)
+	mesh.surface_add_vertex(b)
+	mesh.surface_end()
+	m.mesh = mesh
+	world.add_child(m)
+	get_tree().create_timer(0.09).timeout.connect(m.queue_free)
+
+func start_alarm() -> void:
+	if not alarm: say("SIGNALIZATSIYA! Qo‘riqchilar o‘q uzmoqda")
+	alarm = true
+
+func rob() -> void:
+	loot = true
+	start_alarm()
+	say("Pul olindi! Bankdan 30 metr uzoqqa qoching")
+
+func reset() -> void:
+	alarm = false
+	loot = false
+	hp = 100
+	for q in guards:
+		q.hp = 100.0
+		q.node.rotation = Vector3(0, g.bank.rotation.y, 0)
+		q.node.position = q.home
+	for h in people: h.node.position = h.home; h.node.scale = Vector3.ONE
+
+func bank_menu() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load("user://save.cfg")
+	var x = g.extras
+	var b = x.open("NAMUNA BANK")
+	b.add_child(x.say("Naqd: %d · Omonat: %d · Qarz: %d" % [g.money, cfg.get_value("s", "dep", 0), cfg.get_value("s", "loan", 0)], 18))
+	for a in [["Omonatga 500 qo‘yish (kuniga +1%)", "dep", 500], ["Omonatdan 500 olish", "wd", 500], ["1000 qarz olish (kuniga 5%)", "loan", 1000], ["5000 qarz olish (kuniga 5%)", "loan", 5000], ["Qarzni to‘lash", "pay", 100000]]:
+		x.btn(b, a[0], func():
+			g.net.sync("", {"bank": a[1], "n": a[2]})
+			say("So‘rov yuborildi")
+			x.close())
+	x.btn(b, "YOPISH", x.close)
+
+func _process(dt: float) -> void:
+	visible = g.foot
+	cool -= dt
+	note_t -= dt
+	if not g.foot: return
+	vy -= 12.0 * dt
+	jump = maxf(0.0, jump + vy * dt)
+	if jump == 0.0: vy = maxf(vy, 0.0)
+	g.hero.node.scale.y = 0.68 if crouch else 1.0
+	var p: Vector3 = g.hero.node.position
+	var door := at(0, 12.5)
+	for q in guards:
+		if q.hp <= 0: continue
+		var moving := false
+		if alarm and q.node.position.distance_to(p) < 28:
+			var d: Vector3 = p - q.node.position
+			d.y = 0
+			q.node.rotation.y = atan2(d.x, d.z)
+			if d.length() > 7:
+				var step: Vector3 = q.node.position + d.normalized() * 2.2 * dt
+				if not g.fx.solid(step):
+					q.node.position = step
+					moving = true
+			q.t -= dt
+			if q.t <= 0:
+				q.t = 1.1 + randf()
+				tracer(q.node.position + Vector3.UP * 1.3, p + Vector3.UP, Color("ff5533"))
+				if randf() < (0.2 if crouch or jump > 0 else 0.5): hp -= 9
+		if q.anim:
+			var want := "Run" if moving else "Idle"
+			for a in q.anim.get_animation_list():
+				if want.to_lower() in String(a).to_lower() and q.anim.current_animation != a: q.anim.play(a)
+	for i in people.size():
+		var h: Dictionary = people[i]
+		if not alarm: continue
+		if i % 2 == 0:
+			h.node.scale.y = 0.6
+		else:
+			var d: Vector3 = door + g.bank.transform.basis.x * (i - 3) * 3.0 - h.node.position
+			d.y = 0
+			var run := d.length() > 0.5
+			if run:
+				h.node.position += d.normalized() * 3.2 * dt
+				h.node.rotation.y = atan2(d.x, d.z)
+				h.ph += dt * 12
+			g.walk_pose(h, run)
+	if hp <= 0:
+		reset()
+		g.hero.node.position = at(0, 26, 0.0)
+		say("Siz yaralandingiz. O‘lja qo‘ldan ketdi")
+	elif alarm and p.distance_to(g.bank.position) > 42:
+		if loot: g.net.sync("", {"rob": 1})
+		reset()
+		say("Qochib qutuldingiz!")
+	keys = buttons()
+	queue_redraw()
+
+func _draw() -> void:
+	var font := get_theme_default_font()
+	for b in keys:
+		draw_circle(b[2], b[3], Color("b91c1c") if b[0] in ["OT", "ROB"] else Color(0.1, 0.15, 0.25, 0.75))
+		draw_string(font, b[2] + Vector2(-b[3], 7), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[3] * 2, 20)
+	if alarm: draw_string(font, Vector2(24, 250), "Sog‘liq: %d%%" % maxi(0, int(hp)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("ff6b6b"))
+	if note_t > 0: draw_string(font, Vector2(0, 200), note, HORIZONTAL_ALIGNMENT_CENTER, get_viewport_rect().size.x, 28, Color.WHITE)

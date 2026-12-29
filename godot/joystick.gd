@@ -12,7 +12,7 @@ func _process(_dt: float) -> void:
 	visible = g.foot
 	if not visible: value = Vector2.ZERO; finger = -1
 	for b in get_parent().get_children():
-		if b is TouchScreenButton and b.action in ["left", "right", "gas", "brake", "horn", "gear"]: b.visible = not g.foot
+		if b is TouchScreenButton and b.action in ["left", "right", "gas", "brake", "horn", "gear", "door_hidden"]: b.visible = not g.foot
 	queue_redraw()
 
 func _input(e: InputEvent) -> void:
