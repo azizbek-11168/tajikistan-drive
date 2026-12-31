@@ -15,6 +15,9 @@ os.umask(0o077)
 db.execute("CREATE TABLE IF NOT EXISTS u(name TEXT PRIMARY KEY COLLATE NOCASE, salt BLOB, hash BLOB, token TEXT, data TEXT)")
 CARS = {"W124":0,"hatch79":300,"compact84":500,"coupe72":900,"sedan76":1200,"saloon68":1800,"wagon79":2200,"suv90":3000,"cargovan75":1500}
 GUNS = {"Pistolet":500,"Ov miltig'i":1500,"AK-74":2500,"SVD":4000}
+SKINS = {"Male_Adult_05":800,"Female_Adult_04":800,"Business_Male_01":1800,"Business_Female_01":1800,
+         "blocky_01_hero":1000,"blocky_03_knight":2000,"blocky_05_wizard":2000,"blocky_06_pirate":2200,
+         "blocky_07_astronaut":3500,"blocky_08_robot":4000,"blocky_09_zombie":1200,"blocky_19_princess":3500}
 fails, conns, regs = {}, {}, {}
 HERE = os.path.dirname(os.path.abspath(__file__))
 def th(token): return hashlib.sha256(str(token).encode()).hexdigest()
@@ -106,7 +109,8 @@ async def account(m, ip):
     item = m.get("buy")
     if item:
         item = str(item)
-        bag, price = ("owned", CARS.get(item)) if item in CARS else ("guns", GUNS.get(item))
+        bag, price = next(((b, shop[item]) for b, shop in (("owned", CARS), ("guns", GUNS), ("skins", SKINS)) if item in shop), ("skins", None))
+        data.setdefault(bag, [])
         if price is None: error = "Bunday mahsulot yo'q"
         elif item in data[bag]: error = "Allaqachon sotib olingan"
         elif data["money"] < price: error = "Pul yetmaydi"
