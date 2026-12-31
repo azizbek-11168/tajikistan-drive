@@ -18,6 +18,7 @@ var spin := 0.0
 var menu: Control
 var hero: Dictionary = {}
 var page := "home"
+var ring_node: MeshInstance3D
 const P = preload("res://profile.gd")
 const C = preload("res://chars.gd")
 
@@ -49,8 +50,8 @@ func _ready() -> void:
 	cfg.load("user://save.cfg")
 	var e := Environment.new()
 	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color("0b1538")
-	sky.sky_horizon_color = Color("6a5a9c")
+	sky.sky_top_color = Color("1c2a6b")
+	sky.sky_horizon_color = Color("e99a8b")
 	sky.ground_horizon_color = Color("2a2f55")
 	sky.ground_bottom_color = Color("0a0f1f")
 	e.background_mode = Environment.BG_SKY
@@ -59,8 +60,8 @@ func _ready() -> void:
 	e.fog_enabled = true
 	e.fog_mode = Environment.FOG_MODE_DEPTH
 	e.fog_light_color = Color("3b3a6e")
-	e.fog_depth_begin = 14.0
-	e.fog_depth_end = 70.0
+	e.fog_depth_begin = 30.0
+	e.fog_depth_end = 130.0
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("8793a8")
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -73,27 +74,7 @@ func _ready() -> void:
 		l.light_energy = r[1]
 		l.light_color = Color(r[2])
 		add_child(l)
-	for d in [[4.2, "1a2436", -0.16], [3.6, "2b3850", -0.1]]:
-		var m := CylinderMesh.new()
-		m.top_radius = d[0]
-		m.bottom_radius = d[0]
-		m.height = 0.1
-		m.radial_segments = 64
-		var mt := StandardMaterial3D.new()
-		mt.albedo_color = Color(d[1])
-		mt.metallic = 0.7
-		mt.roughness = 0.25
-		m.material = mt
-		var mi := MeshInstance3D.new()
-		mi.mesh = m
-		mi.position.y = d[2]
-		add_child(mi)
-	var letters := "ABCDEFGH"
-	for i in 11:
-		var h: Node3D = load("res://city/building_%s_withoutBase.gltf" % letters[i % 8]).instantiate()
-		h.scale = Vector3.ONE * 3.2
-		h.position = Vector3((i - 5) * 7.0, -1.5, -34 - (i % 3) * 5)
-		add_child(h)
+	scenery()
 	add_child(stage)
 	add_child(cam)
 	cam.fov = 40
@@ -123,12 +104,15 @@ func show_hero(id: String) -> void:
 func page_changed(p: String) -> void:
 	page = p
 	if model == null: return
+	var at_hero := p in ["home", "chars"]
+	ring_node.position = Vector3(-0.2 if p == "home" else -1.35, -0.08, 2.6) if at_hero else Vector3(0, -0.08, 0)
+	ring_node.scale = Vector3.ONE * (0.24 if at_hero else 1.0)
 	var showroom := p == "cars"
 	if p in ["home", "cars"]: show_car(maxi(0, CARS.find(cfg.get_value("s", "car", "W124")))) if not showroom else show_car(index)
 	model.visible = p != "chars"
 	if p == "home" or p == "chars":
 		show_hero(cfg.get_value("s", "char", "Male_Adult_01"))
-		hero.node.position = Vector3(0, -0.1, 2.6) if p == "home" else Vector3(-1.2, -0.1, 2.6)
+		hero.node.position = Vector3(-0.2, -0.1, 2.6) if p == "home" else Vector3(-1.35, -0.1, 2.6)
 		hero.node.rotation.y = 0.0
 		model.position = Vector3(0.8, 0, -1.4)
 		cam.look_at_from_position(Vector3(0, 1.7, 7.4), Vector3(0, 0.95, 0))
@@ -140,14 +124,20 @@ func page_changed(p: String) -> void:
 func car_controls(m: Control) -> void:
 	var size := get_viewport().get_visible_rect().size
 	var i: String = CARS[index]
-	m.text(m, i.to_upper(), Vector2(size.x / 2 - 80, 80), 36)
-	m.text(m, "Maks. %d km/h   ·   Tezlanish %.1f   ·   Tormoz %d" % [int(spec[i][1] * 3.6), spec[i][0], int(spec[i][2])], Vector2(size.x / 2 - 200, 128), 18)
-	m.button(m, "‹", Rect2(40, size.y / 2 - 40, 80, 80), m.GLASS, func(): step_car(-1), 34)
-	m.button(m, "›", Rect2(size.x - 120, size.y / 2 - 40, 80, 80), m.GLASS, func(): step_car(1), 34)
+	m.panel(m, Rect2(size.x / 2 - 260, 80, 520, 86))
+	for it in [[i.to_upper(), 84, 32, Color.WHITE], ["Maks. %d km/h  ·  Tezlanish %.1f  ·  Tormoz %d" % [int(spec[i][1] * 3.6), spec[i][0], int(spec[i][2])], 128, 17, m.MUTED]]:
+		var l: Label = m.text(m, it[0], Vector2(size.x / 2 - 260, it[1]), it[2], it[3])
+		l.size.x = 520
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	m.button(m, "‹", Rect2(30, size.y / 2 - 70, 72, 92), m.GLASS, func(): step_car(-1), 40)
+	m.button(m, "›", Rect2(size.x - 102, size.y / 2 - 70, 72, 92), m.GLASS, func(): step_car(1), 40)
+	var x := size.x / 2 - (CARS.size() * 104) / 2.0
+	for k in CARS.size():
+		m.card(m, "th_" + CARS[k], CARS[k].to_upper(), "Sizniki" if CARS[k] in owned() else str(price[CARS[k]]), m.CYAN if CARS[k] in owned() else m.GOLD, k == index, func(): step_car(k - index), Vector2(98, 106)).position = Vector2(x + k * 104, size.y - 116)
 	var mine: bool = i in owned()
-	var label: String = ("Tanlangan" if cfg.get_value("s", "car", "W124") == i else "Tanlash") if mine else "Sotib olish: %d сомонӣ" % price[i]
-	m.button(m, label, Rect2(size.x / 2 - 170, size.y - 100, 340, 64), m.BLUE if mine else m.GOLD, press_car, 22)
-	if i == "W124" and mine: m.button(m, "Rang", Rect2(size.x - 160, 90, 130, 48), m.GLASS, paint)
+	var label: String = ("✓  Tanlangan" if cfg.get_value("s", "car", "W124") == i else "Tanlash") if mine else "Sotib olish · %d сомонӣ" % price[i]
+	m.button(m, label, Rect2(size.x / 2 - 160, size.y - 184, 320, 56), m.BLUE if mine else m.GOLD, press_car, 21)
+	if i == "W124" and mine: m.button(m, "Rang", Rect2(size.x - 150, 82, 124, 46), m.GLASS, paint)
 
 func step_car(d: int) -> void:
 	show_car(index + d)
@@ -257,3 +247,53 @@ func destinations() -> void:
 	button(panel, "‹ Menyu", Rect2(x, 14, 130, 44), Color("334155"), func():
 		panel.queue_free()
 		menu.visible = true)
+
+func solid_mat(c: String, rough := 0.9, metal := 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(c)
+	m.roughness = rough
+	m.metallic = metal
+	return m
+
+func mesh_at(mesh: Mesh, m: Material, at: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = m
+	mi.position = at
+	add_child(mi)
+	return mi
+
+func scenery() -> void:
+	var floor_mesh := PlaneMesh.new()
+	floor_mesh.size = Vector2(160, 160)
+	mesh_at(floor_mesh, solid_mat("1b2138", 0.12, 0.75), Vector3(0, -0.12, 0))
+	var ring := TorusMesh.new()
+	ring.inner_radius = 3.62
+	ring.outer_radius = 3.7
+	ring.rings = 64
+	var neon := solid_mat("2fb4ff")
+	neon.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_node = mesh_at(ring, neon, Vector3(0, -0.08, 0))
+	var main_script = preload("res://main.gd")
+	var names: Array = main_script.TOWERS
+	for i in 13:
+		var h: Node3D = load("res://towers/%s.glb" % names[i % names.size()]).instantiate()
+		var box: AABB = main_script.bounds(h)
+		var k := (9.0 + (i * 7) % 11) / box.size.y
+		var mid := box.get_center()
+		h.scale *= k
+		h.position = Vector3((i - 6) * 5.2, -0.2, -36 - (i % 3) * 6) - Vector3(mid.x, box.position.y, mid.z) * k
+		add_child(h)
+	for i in 6:
+		var peak := CylinderMesh.new()
+		peak.top_radius = 0.0
+		peak.bottom_radius = 17.0 + (i % 3) * 4
+		peak.height = 16.0 + (i % 2) * 7
+		peak.radial_segments = 7
+		var at := Vector3((i - 2.5) * 22, peak.height / 2 - 1, -68)
+		mesh_at(peak, solid_mat("39406b"), at)
+		var snow := peak.duplicate()
+		snow.bottom_radius = peak.bottom_radius * 0.34
+		snow.height = peak.height * 0.34
+		mesh_at(snow, solid_mat("dfe6ff"), at + Vector3(0, peak.height * 0.335, 0.3))
+

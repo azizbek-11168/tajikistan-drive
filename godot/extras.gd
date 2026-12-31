@@ -421,8 +421,13 @@ func start() -> void:
 	var top := VBoxContainer.new()
 	top.position = Vector2(get_viewport().get_visible_rect().size.x / 2 - 60, 8)
 	add_child(top)
-	btn(top, "☰ MENYU", menu)
-	top.get_child(0).custom_minimum_size = Vector2(120, 40)
+	var mb := TextureButton.new()
+	mb.texture_normal = preload("res://ui/menu.png")
+	mb.ignore_texture_size = true
+	mb.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	mb.custom_minimum_size = Vector2(120, 62)
+	mb.pressed.connect(menu)
+	top.add_child(mb)
 	apply()
 
 func _process(dt: float) -> void:

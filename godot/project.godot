@@ -19,5 +19,8 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 
+[gui]
+theme/custom_font="res://fonts/Exo2.ttf"
+
 [physics]
 common/max_physics_steps_per_frame=3

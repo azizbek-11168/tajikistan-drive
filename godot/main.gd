@@ -148,18 +148,17 @@ func build_world() -> void:
 				img.fill_rect(Rect2i(93, 0, 2, 64), Color.WHITE))
 	mats = {"road": mat(Color.WHITE, asphalt.call(true)), "lane": mat(Color.WHITE, asphalt.call(false)), "side": mat(Color("bdb6a8")), "roof": mat(Color("9a4a38"))}
 	style = "london" if absf(lon0) < 2 and lat0 > 50 else ("newyork" if lon0 < -60 else ("tokyo" if lon0 > 130 else "asia"))
-	var colors: Array = {"asia": ["e6d3b0", "d9a98c", "ece5d6", "d3bd8f"], "london": ["8e4a36", "a15b40", "d6ccbc", "7a4332"], "newyork": ["6e4334", "7d8791", "3f5f78", "b09a7e"], "tokyo": ["e4e4e0", "bfc3c4", "d8d2c4", "9fa6ad"]}[style]
+	var colors := ["3d78b8", "2f8f93", "8a7355", "56657a"]
 	for i in 4:
 		mats["wall%d" % i] = wall_mat(Color(colors[i]))
 	mats["base"] = mat(Color.WHITE, paint(256, 64, func(img: Image):
-		img.fill(Color(colors[1]).darkened(0.35))
+		img.fill(Color("20252d"))
 		for x in 4:
-			img.fill_rect(Rect2i(x * 64 + 5, 4, 54, 10), Color(["9b1c1c", "1d4e89", "0b6b3a", "8a4b12"][x]))
-			img.fill_rect(Rect2i(x * 64 + 6, 18, 52, 40), Color("cfd6da"))
-			img.fill_rect(Rect2i(x * 64 + 8, 20, 30, 36), Color("33495c"))
-			img.fill_rect(Rect2i(x * 64 + 41, 20, 15, 44), Color("3a2a20"))))
-	mats["trim"] = mat(Color(colors[2]).lightened(0.15))
-	mats["roof"] = mat(Color({"asia": "4f7a68", "london": "454a52", "newyork": "55504b", "tokyo": "6b7278"}[style]), null, 0.6)
+			img.fill_rect(Rect2i(x * 64 + 4, 14, 56, 46), Color("8fd0f0"))
+			img.fill_rect(Rect2i(x * 64 + 31, 14, 2, 46), Color("20252d"))
+		img.fill_rect(Rect2i(0, 6, 256, 3), Color("f2c14e"))), 0.2)
+	mats["trim"] = mat(Color("e8edf2"), null, 0.35)
+	mats["roof"] = mat(Color("3a414b"), null, 0.7)
 	crown.radius = 2.0
 	crown.height = 3.6
 	crown.radial_segments = 8
@@ -188,49 +187,31 @@ var style := "asia"
 
 func wall_mat(base: Color) -> StandardMaterial3D:
 	var img := Image.create(256, 256, false, Image.FORMAT_RGB8)
-	facade(img, base)
-	var rough := Image.create(256, 256, false, Image.FORMAT_L8)
-	var height := Image.create(256, 256, false, Image.FORMAT_RGB8)
-	for y in 256:
-		for x in 256:
-			var c := img.get_pixel(x, y)
-			var glass := c.b > c.r + 0.08
-			rough.set_pixel(x, y, Color(0.45, 0.45, 0.45) if glass else Color(0.9, 0.9, 0.9))
-			var h := 0.15 if glass else c.get_luminance()
-			height.set_pixel(x, y, Color(h, h, h))
-			if not glass:
-				img.set_pixel(x, y, c * (0.94 + randf() * 0.1))
-	height.bump_map_to_normal_map(4.0)
-	for t in [img, rough, height]: t.generate_mipmaps()
-	var m := mat(Color.WHITE, ImageTexture.create_from_image(img), 1.0)
-	m.roughness_texture = ImageTexture.create_from_image(rough)
-	m.normal_enabled = true
-	m.normal_texture = ImageTexture.create_from_image(height)
+	var lit := Image.create(256, 256, false, Image.FORMAT_RGB8)
+	lit.fill(Color.BLACK)
+	facade(img, base, lit)
+	img.generate_mipmaps()
+	lit.generate_mipmaps()
+	var m := mat(Color.WHITE, ImageTexture.create_from_image(img), 0.18)
+	m.metallic = 0.45
+	m.emission_enabled = true
+	m.emission_texture = ImageTexture.create_from_image(lit)
+	m.emission = Color.BLACK
+	m.emission_energy_multiplier = 0.55
 	return m
 
-# bitta qavat 3.2 m, rasmda 4 qavat x 4 deraza
-func facade(img: Image, base: Color) -> void:
-	img.fill(base)
-	if style == "london" or (style == "newyork" and base.r > base.b):
-		for y in range(0, 256, 5):
-			img.fill_rect(Rect2i(0, y, 256, 1), base.lightened(0.18))
+# shisha parda devor: 4 qavat x 4 panel
+func facade(img: Image, base: Color, lit: Image) -> void:
+	for y in 256:
+		img.fill_rect(Rect2i(0, y, 256, 1), base.lightened(0.35).lerp(base.darkened(0.25), (y % 64) / 64.0))
 	for y in 4:
-		img.fill_rect(Rect2i(0, y * 64 + 59, 256, 5), base.lightened(0.3))
-		img.fill_rect(Rect2i(0, y * 64 + 63, 256, 1), base.darkened(0.4))
 		for x in 4:
-			var o := Vector2i(x * 64, y * 64)
-			var wide := 44 if style == "tokyo" else 30
-			var left := (64 - wide) / 2
-			img.fill_rect(Rect2i(o + Vector2i(left - 3, 9), Vector2i(wide + 6, 46)), base.lightened(0.45))
-			if style == "asia":
-				img.fill_rect(Rect2i(o + Vector2i(left - 6, 5), Vector2i(wide + 12, 4)), base.darkened(0.2))
-			for r in 40:
-				img.fill_rect(Rect2i(o + Vector2i(left, 12 + r), Vector2i(wide, 1)), Color("7d9db8").lerp(Color("1c2b3a"), r / 40.0))
-			if (x * 3 + y * 5) % 7 < 2:
-				img.fill_rect(Rect2i(o + Vector2i(left, 12), Vector2i(wide / 2, 40)), Color("c9b89a"))
-			img.fill_rect(Rect2i(o + Vector2i(31, 12), Vector2i(2, 40)), Color("e8e8e4"))
-			img.fill_rect(Rect2i(o + Vector2i(left, 25), Vector2i(wide, 2)), Color("e8e8e4"))
-			img.fill_rect(Rect2i(o + Vector2i(left - 5, 54), Vector2i(wide + 10, 3)), base.darkened(0.3))
+			if (x * 5 + y * 3) % 7 == 0:
+				lit.fill_rect(Rect2i(x * 64 + 3, y * 64 + 3, 58, 50), Color("ffd9a0"))
+		img.fill_rect(Rect2i(0, y * 64 + 54, 256, 10), Color("dfe5ea"))
+		img.fill_rect(Rect2i(0, y * 64 + 63, 256, 1), Color("59636e"))
+	for x in 8:
+		img.fill_rect(Rect2i(x * 32, 0, 2, 256), Color("cfd8e0"))
 
 func house(pts: PackedVector2Array, h: float) -> void:
 	var key := "wall%d" % (absi(int(pts[0].x + pts[0].y)) % 4)
@@ -238,7 +219,7 @@ func house(pts: PackedVector2Array, h: float) -> void:
 	var at := func(p: Vector2, y: float) -> Vector3: return Vector3(p.x, y, p.y)
 	var mid := Vector2.ZERO
 	for p in pts: mid += p / pts.size()
-	var hip := (style == "asia" or style == "london") and h <= 14 and pts.size() <= 6
+	var hip := false
 	for i in pts.size():
 		var a := pts[i]
 		var b := pts[(i + 1) % pts.size()]
@@ -255,7 +236,7 @@ func house(pts: PackedVector2Array, h: float) -> void:
 		var b2 := b + n2 * 0.3
 		quad("trim", at.call(a2, h - 0.4), at.call(b2, h - 0.4), at.call(b2, h + 0.1), at.call(a2, h + 0.1), n, 1, 1)
 		quad("trim", at.call(a, h + 0.1), at.call(b, h + 0.1), at.call(b2, h + 0.1), at.call(a2, h + 0.1), Vector3.UP, 1, 1)
-		if style == "asia" and len > 9:
+		if false:
 			var bay := len / (tiles * 4)
 			for t in int(tiles):
 				var p0 := a + e * bay * (t * 4 + 1)
@@ -275,6 +256,33 @@ func house(pts: PackedVector2Array, h: float) -> void:
 		var idx := Geometry2D.triangulate_polygon(pts)
 		for i in range(0, idx.size(), 3):
 			tri("roof", at.call(pts[idx[i]], h), at.call(pts[idx[i + 1]], h), at.call(pts[idx[i + 2]], h), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+
+const TOWERS := ["first-canadian-place", "bank-of-america-plaza-atlanta", "frost-bank-tower", "fountain-place", "miami-tower", "prime-tower-zurich", "the-bow", "salesforce-tower", "the-shard", "555-california-street"]
+
+static func bounds(n: Node, xf := Transform3D.IDENTITY) -> AABB:
+	if n is Node3D: xf = xf * n.transform
+	var box := AABB()
+	if n is MeshInstance3D: box = xf * n.mesh.get_aabb()
+	for c in n.get_children():
+		var b := bounds(c, xf)
+		if b.size != Vector3.ZERO: box = b if box.size == Vector3.ZERO else box.merge(b)
+	return box
+
+# katta uchastkaning har oltidan biriga zamonaviy minora qo'yiladi
+func tower(root: Node3D, pts: PackedVector2Array) -> bool:
+	var area := Rect2(pts[0], Vector2.ZERO)
+	for p in pts: area = area.expand(p)
+	var side := minf(area.size.x, area.size.y)
+	var seed_n := absi(int(area.position.x * 7 + area.position.y * 13))
+	if side < 18.0 or seed_n % 6 != 0: return false
+	var m: Node3D = load("res://towers/%s.glb" % TOWERS[(seed_n / 6) % TOWERS.size()]).instantiate()
+	var b := bounds(m)
+	var k := minf(side, 45.0) / maxf(b.size.x, b.size.z)
+	var mid := b.get_center()
+	m.scale *= k
+	m.position = Vector3(area.get_center().x, 0, area.get_center().y) - Vector3(mid.x, b.position.y, mid.z) * k
+	root.add_child(m)
+	return true
 
 func load_chunk(c: Vector2i, slow := false) -> Node3D:
 	var root := Node3D.new()
@@ -322,7 +330,7 @@ func load_chunk(c: Vector2i, slow := false) -> Node3D:
 		var p: Array = bl[1]
 		var pts := PackedVector2Array()
 		for i in range(0, p.size(), 2): pts.append(Vector2(p[i], p[i + 1]))
-		house(pts, maxf(h, 5.0))
+		if not tower(root, pts): house(pts, maxf(h, 5.0))
 		done += 1
 		if done % 20 == 0: await pause_if(slow)
 	for key in tools:
@@ -687,24 +695,15 @@ func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasL
 	b.passby_press = true
 	b.position = pos
 	var pic := "res://ui/%s.png" % action
-	if ResourceLoader.exists(pic):
-		var sp := Sprite2D.new()
-		sp.texture = load(pic)
-		sp.scale = Vector2.ONE * (2.1 * r / sp.texture.get_height())
-		if action in ["left", "right"]: sp.scale = Vector2.ONE * (2.1 * r / sp.texture.get_width())
-		b.add_child(sp)
-	else:
-		var ring_color := Color({"gas": "22c55e", "brake": "ef4444"}.get(action, "14c8ff"))
-		for d in [[1.0, ring_color], [0.91, Color(0.03, 0.07, 0.15, 0.92)]]:
-			var bg := Polygon2D.new()
-			var pts := PackedVector2Array()
-			for i in 48: pts.append(Vector2.from_angle(i * TAU / 48) * r * d[0])
-			bg.polygon = pts
-			bg.color = d[1]
-			b.add_child(bg)
+	var plain := not ResourceLoader.exists(pic)
+	var sp := Sprite2D.new()
+	sp.texture = load("res://ui/round.png" if plain else pic)
+	sp.scale = Vector2.ONE * (2.1 * r / (sp.texture.get_width() if action in ["left", "right", "door"] else sp.texture.get_height()))
+	b.add_child(sp)
+	if plain:
 		var l := Label.new()
 		l.text = text
-		l.add_theme_font_size_override("font_size", int(r * 0.42))
+		l.add_theme_font_size_override("font_size", int(r * 0.46))
 		l.size = Vector2(r, r) * 2
 		l.position = -Vector2(r, r)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

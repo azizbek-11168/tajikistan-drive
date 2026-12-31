@@ -26,7 +26,6 @@ func move(p: Vector2) -> void:
 	value = ((p - center()) / R).limit_length(1.0)
 
 func _draw() -> void:
-	draw_circle(center(), R, Color(0.03, 0.07, 0.15, 0.7))
-	draw_arc(center(), R, 0, TAU, 64, Color("14c8ff"), 5.0, true)
-	draw_circle(center() + value * R * 0.65, R * 0.42, Color("1667ff"))
-	draw_arc(center() + value * R * 0.65, R * 0.42, 0, TAU, 48, Color("7fd8ff"), 3.0, true)
+	draw_texture_rect(preload("res://ui/stick_base.png"), Rect2(center() - Vector2.ONE * R * 1.15, Vector2.ONE * R * 2.3), false)
+	var k := center() + value * R * 0.65
+	draw_texture_rect(preload("res://ui/stick_knob.png"), Rect2(k - Vector2.ONE * R * 0.48, Vector2.ONE * R * 0.96), false)

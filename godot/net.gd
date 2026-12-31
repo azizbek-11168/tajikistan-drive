@@ -44,10 +44,12 @@ func _ready() -> void:
 	edit.size = Vector2(420, 48)
 	edit.visible = false
 	layer.add_child(edit)
-	var b := Button.new()
-	b.text = "CHAT"
-	b.position = Vector2(720, 10)
-	b.size = Vector2(96, 48)
+	var b := TextureButton.new()
+	b.texture_normal = preload("res://ui/chat.png")
+	b.ignore_texture_size = true
+	b.stretch_mode = TextureButton.STRETCH_SCALE
+	b.position = Vector2(730, 8)
+	b.size = Vector2(60, 60)
 	b.focus_mode = Control.FOCUS_NONE
 	layer.add_child(b)
 	b.pressed.connect(func():
