@@ -14,7 +14,12 @@ var start: Button
 var panel: Control
 var geo: Node
 var busy := false
-var spin := 0.6
+var spin := 0.0
+var menu: Control
+var hero: Dictionary = {}
+var page := "home"
+const P = preload("res://profile.gd")
+const C = preload("res://chars.gd")
 
 func style(b: Button, color: Color, font := 22) -> void:
 	var s := StyleBoxFlat.new()
@@ -43,8 +48,19 @@ func _ready() -> void:
 		add_child.call_deferred(preload("res://auth.gd").new())
 	cfg.load("user://save.cfg")
 	var e := Environment.new()
-	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("0b1220")
+	var sky := ProceduralSkyMaterial.new()
+	sky.sky_top_color = Color("0b1538")
+	sky.sky_horizon_color = Color("6a5a9c")
+	sky.ground_horizon_color = Color("2a2f55")
+	sky.ground_bottom_color = Color("0a0f1f")
+	e.background_mode = Environment.BG_SKY
+	e.sky = Sky.new()
+	e.sky.sky_material = sky
+	e.fog_enabled = true
+	e.fog_mode = Environment.FOG_MODE_DEPTH
+	e.fog_light_color = Color("3b3a6e")
+	e.fog_depth_begin = 14.0
+	e.fog_depth_end = 70.0
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("8793a8")
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -72,23 +88,70 @@ func _ready() -> void:
 		mi.mesh = m
 		mi.position.y = d[2]
 		add_child(mi)
+	var letters := "ABCDEFGH"
+	for i in 11:
+		var h: Node3D = load("res://city/building_%s_withoutBase.gltf" % letters[i % 8]).instantiate()
+		h.scale = Vector3.ONE * 3.2
+		h.position = Vector3((i - 5) * 7.0, -1.5, -34 - (i % 3) * 5)
+		add_child(h)
 	add_child(stage)
 	add_child(cam)
 	cam.fov = 40
-	cam.look_at_from_position(Vector3(0, 2.4, 8.6), Vector3(0, 0.55, 0))
 	add_child(ui)
+	P.apply()
+	show_car(maxi(0, CARS.find(cfg.get_value("s", "car", "W124"))))
+	menu = preload("res://menu.gd").new()
+	menu.s = self
+	ui.add_child(menu)
+
+# Chars.make() realistik modelni shu orqali yasaydi
+func human(n: String) -> Dictionary:
+	var h: Dictionary = preload("res://main.gd").new_human(n)
+	add_child(h.node)
+	preload("res://main.gd").fit_human(h)
+	return h
+
+func show_hero(id: String) -> void:
+	if not hero.is_empty():
+		if hero.id == id:
+			hero.node.visible = true
+			return
+		hero.node.queue_free()
+	hero = C.make(self, id)
+	C.play(hero, "idle")
+
+func page_changed(p: String) -> void:
+	page = p
+	if model == null: return
+	var showroom := p == "cars"
+	if p in ["home", "cars"]: show_car(maxi(0, CARS.find(cfg.get_value("s", "car", "W124")))) if not showroom else show_car(index)
+	model.visible = p != "chars"
+	if p == "home" or p == "chars":
+		show_hero(cfg.get_value("s", "char", "Male_Adult_01"))
+		hero.node.position = Vector3(0, -0.1, 2.6) if p == "home" else Vector3(-1.2, -0.1, 2.6)
+		hero.node.rotation.y = 0.0
+		model.position = Vector3(0.8, 0, -1.4)
+		cam.look_at_from_position(Vector3(0, 1.7, 7.4), Vector3(0, 0.95, 0))
+	else:
+		if not hero.is_empty(): hero.node.visible = false
+		model.position = Vector3.ZERO
+		cam.look_at_from_position(Vector3(0, 2.4, 8.6), Vector3(0, 0.55, 0))
+
+func car_controls(m: Control) -> void:
 	var size := get_viewport().get_visible_rect().size
-	for l in [[title, 22, 40], [info, 76, 20]]:
-		l[0].position = Vector2(0, l[1])
-		l[0].size = Vector2(size.x, 50)
-		l[0].horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l[0].add_theme_font_size_override("font_size", l[2])
-		ui.add_child(l[0])
-	button(ui, "‹", Rect2(40, size.y / 2 - 40, 80, 80), Color("1e293b"), func(): show_car(index - 1))
-	button(ui, "›", Rect2(size.x - 120, size.y / 2 - 40, 80, 80), Color("1e293b"), func(): show_car(index + 1))
-	start = button(ui, "", Rect2(size.x / 2 - 170, size.y - 92, 340, 68), Color("15803d"), press_start)
-	button(ui, "Rang", Rect2(size.x - 160, 24, 130, 48), Color("1e293b"), paint)
-	show_car(CARS.find(cfg.get_value("s", "car", "W124")))
+	var i: String = CARS[index]
+	m.text(m, i.to_upper(), Vector2(size.x / 2 - 80, 80), 36)
+	m.text(m, "Maks. %d km/h   ·   Tezlanish %.1f   ·   Tormoz %d" % [int(spec[i][1] * 3.6), spec[i][0], int(spec[i][2])], Vector2(size.x / 2 - 200, 128), 18)
+	m.button(m, "‹", Rect2(40, size.y / 2 - 40, 80, 80), m.GLASS, func(): step_car(-1), 34)
+	m.button(m, "›", Rect2(size.x - 120, size.y / 2 - 40, 80, 80), m.GLASS, func(): step_car(1), 34)
+	var mine: bool = i in owned()
+	var label: String = ("Tanlangan" if cfg.get_value("s", "car", "W124") == i else "Tanlash") if mine else "Sotib olish: %d сомонӣ" % price[i]
+	m.button(m, label, Rect2(size.x / 2 - 170, size.y - 100, 340, 64), m.BLUE if mine else m.GOLD, press_car, 22)
+	if i == "W124" and mine: m.button(m, "Rang", Rect2(size.x - 160, 90, 130, 48), m.GLASS, paint)
+
+func step_car(d: int) -> void:
+	show_car(index + d)
+	menu.show_page("cars")
 
 func owned() -> Array:
 	return cfg.get_value("s", "owned", ["W124"])
@@ -106,11 +169,6 @@ func show_car(i: int) -> void:
 	if n == "W124" and cfg.has_section_key("s", "color"): holder.get_child(0).paint.albedo_color = cfg.get_value("s", "color")
 	holder.scale = Vector3.ONE * 0.85
 	create_tween().tween_property(holder, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK)
-	title.text = n.to_upper()
-	info.text = "Maks. %d km/h   ·   Tezlanish %.1f   ·   Tormoz %d" % [int(spec[n][1] * 3.6), spec[n][0], int(spec[n][2])]
-	start.text = "BOSHLASH" if n in owned() else "SOTIB OLISH · %d сомонӣ (sizda %d)" % [price[n], cfg.get_value("s", "money", 0)]
-	start.add_theme_font_size_override("font_size", 24 if n in owned() else 17)
-
 func paint() -> void:
 	if CARS[index] != "W124": return
 	var c := Color.from_hsv(randf(), 0.65, 0.65)
@@ -119,28 +177,41 @@ func paint() -> void:
 	cfg.save("user://save.cfg")
 
 func _process(dt: float) -> void:
-	stage.rotate_y(dt * spin)
-	spin = lerpf(spin, 0.25, minf(1, dt * 2))
+	if page == "cars":
+		stage.rotate_y(dt * spin)
+		spin = lerpf(spin, 0.25, minf(1, dt * 2))
+	else:
+		stage.rotation.y = 0.0
+		if model and page != "home": model.rotation.y += dt * 0.25
 
 func _unhandled_input(e: InputEvent) -> void:
-	if e is InputEventScreenDrag or (e is InputEventMouseMotion and e.button_mask & 1):
-		stage.rotate_y(e.relative.x * 0.01)
-		spin = 0.0
+	if e is InputEventMouseMotion and e.button_mask & 1:
+		if page == "cars":
+			stage.rotate_y(e.relative.x * 0.01)
+			spin = 0.0
+		elif not hero.is_empty() and hero.node.visible:
+			hero.node.rotate_y(e.relative.x * 0.01)
 
-func press_start() -> void:
+func press_car() -> void:
 	var n: String = CARS[index]
 	if not n in owned():
 		var Api = preload("res://api.gd")
 		var r: Dictionary = await Api.ask(get_tree(), Api.url(cfg), {"token": cfg.get_value("s", "token", ""), "buy": n})
 		if r.has("money"): Api.store(cfg, r)
 		if not r.get("ok", false):
+			menu.note = r.get("error", "Server javob bermadi")
 			if r.get("error", "") == "token": add_child(preload("res://auth.gd").new())
-			return
-		cfg.save("user://save.cfg")
-		show_car(index)
+		menu.show_page("cars")
 		return
 	cfg.set_value("s", "car", n)
 	cfg.save("user://save.cfg")
+	menu.show_page("cars")
+
+func press_play() -> void:
+	if not cfg.get_value("s", "car", "W124") in owned():
+		cfg.set_value("s", "car", "W124")
+	cfg.save("user://save.cfg")
+	menu.visible = false
 	destinations()
 
 # joy tanlash: qidiruv natijalari va tayyor shaharlar
@@ -183,4 +254,6 @@ func destinations() -> void:
 		status.text = "Dunyo ochilmoqda…"
 		await get_tree().process_frame
 		get_tree().change_scene_to_file("res://main.tscn"))
-	button(panel, "‹ Garaj", Rect2(x, 14, 130, 44), Color("334155"), func(): panel.queue_free())
+	button(panel, "‹ Menyu", Rect2(x, 14, 130, 44), Color("334155"), func():
+		panel.queue_free()
+		menu.visible = true)

@@ -26,5 +26,7 @@ func move(p: Vector2) -> void:
 	value = ((p - center()) / R).limit_length(1.0)
 
 func _draw() -> void:
-	draw_circle(center(), R, Color(0, 0, 0, 0.35))
-	draw_circle(center() + value * R * 0.65, R * 0.42, Color(1, 1, 1, 0.8))
+	draw_circle(center(), R, Color(0.03, 0.07, 0.15, 0.7))
+	draw_arc(center(), R, 0, TAU, 64, Color("14c8ff"), 5.0, true)
+	draw_circle(center() + value * R * 0.65, R * 0.42, Color("1667ff"))
+	draw_arc(center() + value * R * 0.65, R * 0.42, 0, TAU, 48, Color("7fd8ff"), 3.0, true)

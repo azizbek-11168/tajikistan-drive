@@ -55,5 +55,6 @@ static func store(cfg: ConfigFile, r: Dictionary) -> void:
 	if r.get("token"): cfg.set_value("s", "token", r.token)
 	cfg.set_value("s", "money", int(r.money))
 	for k in ["owned", "guns", "fuel", "damage"]: cfg.set_value("s", k, r[k])
+	cfg.set_value("s", "skins", r.get("skins", []))
 	for k in ["dep", "loan"]: cfg.set_value("s", k, int(r.get(k, 0)))
 	cfg.save("user://save.cfg")

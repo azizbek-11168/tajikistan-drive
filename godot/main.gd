@@ -51,7 +51,7 @@ var clock := 0.0
 var quality := 1
 var head := SpotLight3D.new()
 
-func mat(c: Color, tex: Texture2D = null, rough := 0.85) -> StandardMaterial3D:
+static func mat(c: Color, tex: Texture2D = null, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
 	m.albedo_texture = tex
@@ -407,9 +407,8 @@ func add_box(st: SurfaceTool, size: Vector3, pos: Vector3, c: Color) -> void:
 		st.set_normal(a[Mesh.ARRAY_NORMAL][i])
 		st.add_vertex(a[Mesh.ARRAY_VERTEX][i] + pos)
 
-func human(n: String) -> Dictionary:
+static func new_human(n: String) -> Dictionary:
 	var root := Node3D.new()
-	add_child(root)
 	var model: Node3D = load("res://people/%s.glb" % n).instantiate()
 	root.add_child(model)
 	var sk: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
@@ -421,6 +420,11 @@ func human(n: String) -> Dictionary:
 				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mi.set_surface_override_material(i, m)
+	return {"node": root, "model": model, "sk": sk}
+
+static func fit_human(h: Dictionary) -> void:
+	var model: Node3D = h.model
+	var sk: Skeleton3D = h.sk
 	var world := func(b: String) -> Vector3: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Bip01 " + b)).origin
 	var foot: float = world.call("L Foot").y
 	var k: float = 1.55 / (world.call("Head").y - foot)
@@ -436,7 +440,14 @@ func human(n: String) -> Dictionary:
 	for b in ["L Thigh", "R Thigh", "L Calf", "R Calf", "L UpperArm", "R UpperArm"]:
 		var i := sk.find_bone("Bip01 " + b)
 		joints.append([i, sk.get_bone_pose_rotation(i), local.call(i, Vector3.RIGHT)])
-	return {"node": root, "sk": sk, "j": joints, "ph": randf() * 6}
+	h.j = joints
+	h.ph = randf() * 6
+
+func human(n: String) -> Dictionary:
+	var h := new_human(n)
+	add_child(h.node)
+	fit_human(h)
+	return h
 
 func walk_pose(h: Dictionary, moving: bool) -> void:
 	var w := sin(h.ph) if moving else 0.0
@@ -589,6 +600,7 @@ func select_car(n: String) -> void:
 
 # W124 daraxtdan tashqarida qolsa, sahna bilan o'chmaydi: xotira oqardi
 func _exit_tree() -> void:
+	Profile.write()
 	# ko'cha bo'laklari bir-biriga bog'langan: uzilmasa xotiradan o'chmaydi
 	for s in segs:
 		s[5] = null
@@ -674,27 +686,25 @@ func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasL
 	b.action = action
 	b.passby_press = true
 	b.position = pos
-	var base := Color({"gas": "16a34a", "brake": "dc2626", "left": "2563eb", "right": "2563eb", "door": "ea580c", "horn": "7c3aed", "gear": "0891b2", "lamp": "ca8a04", "night": "334155"}.get(action, "334155"))
-	var pts := PackedVector2Array()
-	for i in 48: pts.append(Vector2.from_angle(i * TAU / 48) * r)
-	for layer_def in [[1.12, Color(0, 0, 0, 0.3), Vector2(0, 4)], [1.0, base.darkened(0.35), Vector2.ZERO], [0.86, Color(base, 0.92), Vector2.ZERO], [0.6, Color(base.lightened(0.25), 0.55), Vector2(0, -r * 0.16)]]:
-		var bg := Polygon2D.new()
-		bg.polygon = pts
-		bg.scale = Vector2.ONE * layer_def[0]
-		bg.color = layer_def[1]
-		bg.position = layer_def[2]
-		b.add_child(bg)
-	if action in ["left", "right"]:
-		var arrow := Polygon2D.new()
-		var k := -1.0 if action == "left" else 1.0
-		arrow.polygon = PackedVector2Array([Vector2(k * r * 0.45, 0), Vector2(-k * r * 0.25, -r * 0.42), Vector2(-k * r * 0.25, r * 0.42)])
-		b.add_child(arrow)
+	var pic := "res://ui/%s.png" % action
+	if ResourceLoader.exists(pic):
+		var sp := Sprite2D.new()
+		sp.texture = load(pic)
+		sp.scale = Vector2.ONE * (2.1 * r / sp.texture.get_height())
+		if action in ["left", "right"]: sp.scale = Vector2.ONE * (2.1 * r / sp.texture.get_width())
+		b.add_child(sp)
 	else:
+		var ring_color := Color({"gas": "22c55e", "brake": "ef4444"}.get(action, "14c8ff"))
+		for d in [[1.0, ring_color], [0.91, Color(0.03, 0.07, 0.15, 0.92)]]:
+			var bg := Polygon2D.new()
+			var pts := PackedVector2Array()
+			for i in 48: pts.append(Vector2.from_angle(i * TAU / 48) * r * d[0])
+			bg.polygon = pts
+			bg.color = d[1]
+			b.add_child(bg)
 		var l := Label.new()
 		l.text = text
 		l.add_theme_font_size_override("font_size", int(r * 0.42))
-		l.add_theme_constant_override("outline_size", 5)
-		l.add_theme_color_override("font_outline_color", base.darkened(0.6))
 		l.size = Vector2(r, r) * 2
 		l.position = -Vector2(r, r)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -705,7 +715,18 @@ func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasL
 	layer.add_child(b)
 	return b
 
+const Chars = preload("res://chars.gd")
+const Profile = preload("res://profile.gd")
+var play_t := 0.0
+
+func saved_char() -> String:
+	var f := ConfigFile.new()
+	f.load("user://save.cfg")
+	return f.get_value("s", "char", "Male_Adult_01")
+
 func _ready() -> void:
+	Profile.apply()
+	Profile.roll()
 	build_world()
 	fx = preload("res://fx.gd").new()
 	add_child(fx)
@@ -798,7 +819,7 @@ func _ready() -> void:
 		var sg := random_near(5, 80)
 		p.merge({"dir": [-1, 1].pick_random(), "side": [-1, 1].pick_random(), "s": sg, "d": randf() * sg[2], "v": randf_range(1.0, 1.5), "run": 0.0})
 		people.append(p)
-	hero = human(names[0])
+	hero = Chars.make(self, saved_char())
 	hero.node.visible = false
 	var torus := TorusMesh.new()
 	torus.inner_radius = 3.0
@@ -880,7 +901,7 @@ func toggle_night() -> void:
 func _physics_process(dt: float) -> void:
 	if foot:
 		var j: Vector2 = stick.value
-		hero_yaw += (Input.get_axis("right", "left") - j.x) * 2.4 * dt
+		hero_yaw += (Input.get_axis("right", "left") - j.x) * 2.4 * Profile.setting("sens", 1.0) * dt
 		var go := Input.get_action_strength("gas") * 3.0 - Input.get_action_strength("brake") * 1.4
 		if j.y != 0: go = -j.y * (3.4 if j.y < 0 else 1.6)
 		if combat and combat.crouch: go *= 0.45
@@ -888,14 +909,14 @@ func _physics_process(dt: float) -> void:
 		if not fx.solid(step): hero.node.position = step
 		hero.node.position.y = bank.ground(hero.node.position) + (combat.jump if combat else 0.0)
 		hero.node.rotation.y = hero_yaw
-		hero.ph += absf(go) * dt * 2.6
-		walk_pose(hero, go != 0)
+		Chars.play(hero, "idle" if go == 0 else ("run" if absf(go) > 2.6 else "walk"))
 		return
 	var sp: Array = drive_car.spec()
 	if Input.is_action_pressed("gas"): v += gear * (sp[0] * (1 - pow(absf(v) / sp[1], 2)) if gear > 0 else 4.0 * (1 - absf(v) / 9)) * dt
 	v = move_toward(v, 0.0, (sp[2] if Input.is_action_pressed("brake") else 0.5 + v * v * 0.0006) * dt)
-	var want := Input.get_axis("right", "left") * 0.55 / (1 + absf(v) * 0.06)
+	var want: float = Input.get_axis("right", "left") * 0.55 * Profile.setting("sens", 1.0) / (1 + absf(v) * 0.06)
 	steer = lerpf(steer, want, minf(1, dt * 6))
+	Profile.add("km", absf(v) * dt / 1000.0)
 	var rate := v * tan(steer) / float(drive_car.spec()[3])
 	var limit := 9.0 / maxf(1, absf(v))
 	yaw += clampf(rate, -limit, limit) * dt
@@ -943,16 +964,23 @@ func _process(dt: float) -> void:
 			p.node.position = p.s[0] + Vector3(0, 0, 500)
 			p.d = 0.0
 	if not foot and at.distance_to(ring.position) < 7 and absf(v) < 3:
-		if riding: money += 100
+		if riding:
+			money += 100
+			Profile.add("passengers")
 		riding = not riding
 		new_job()
 	engine.volume_db = -60 if foot else -18
 	var h := hero_yaw if foot else yaw
 	var f := Vector3(sin(h), 0, cos(h))
-	var back := (2.4 if bank.inside else 4.0) if foot else 8.0
+	var back: float = ((2.4 if bank.inside else 4.0) if foot else 8.0) * Profile.setting("cam", 1.0)
 	cam.position = cam.position.lerp(fx.camera(at, at - f * back + Vector3(0, 2.5 if foot else 3.5, 0)), 1 - pow(0.001, dt))
 	cam.look_at(at + f * 6 + Vector3(0, 1, 0))
 	clock += dt
+	play_t += dt
+	if play_t >= 10.0:
+		Profile.add("minutes", play_t / 60.0)
+		play_t = 0.0
+		Profile.write()
 	var flash := fmod(clock, 0.8) < 0.4
 	head.visible = lights and vehicle == w124
 	w124.glow("head", lights)

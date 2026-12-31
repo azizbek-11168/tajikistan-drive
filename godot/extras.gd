@@ -233,7 +233,7 @@ func menu() -> void:
 	btn(b, "YUK YETKAZISH", func():
 		close()
 		g.more.begin("delivery"))
-	btn(b, "GARAJ", func():
+	btn(b, "BOSH MENYU", func():
 		save()
 		get_tree().paused = false
 		get_tree().change_scene_to_file("res://garage.tscn"))
@@ -241,8 +241,8 @@ func menu() -> void:
 		weather = (weather + 1) % 3
 		apply()
 		menu())
-	btn(b, "Grafika: " + ["past", "o‘rta", "yuqori"][quality], func():
-		quality = (quality + 1) % 3
+	btn(b, "Grafika: " + ["past", "o‘rta", "yuqori", "ultra"][quality], func():
+		quality = (quality + 1) % 4
 		apply()
 		menu())
 
@@ -341,11 +341,12 @@ func show_map() -> void:
 	btn(b, "Yopish (nuqtani bosing = yo‘l)", close)
 
 func apply() -> void:
-	g.cam.far = [220, 320, 420][quality]
+	g.get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	g.cam.far = [220, 320, 420, 520][quality]
 	g.env.fog_depth_end = g.cam.far - 10
 	g.sun.shadow_enabled = quality > 0
 	g.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	g.sun.directional_shadow_max_distance = 45.0 if quality == 1 else 80.0
+	g.sun.directional_shadow_max_distance = 45.0 if quality == 1 else (80.0 if quality == 2 else 110.0)
 	rain.emitting = weather > 0
 	rain.visible = weather > 0
 	(rain.mesh as BoxMesh).size = Vector3(0.02, 0.6, 0.02) if weather == 1 else Vector3(0.08, 0.08, 0.08)

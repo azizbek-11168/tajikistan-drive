@@ -43,6 +43,7 @@ func coin_tick(dt: float) -> void:
 		c.rotate_y(dt * 3)
 		var d := Vector2(c.position.x - g.car.position.x, c.position.z - g.car.position.z).length()
 		if d < 2.6 and not g.foot:
+			g.Profile.add("coins")
 			g.money += 20
 			info.text = "+20 сомонӣ"
 			drop_coin(c)
@@ -171,6 +172,7 @@ func _process(dt: float) -> void:
 			var stars := 3 if clock < limit * 0.6 else (2 if clock < limit * 0.8 else 1)
 			var prize := stars * (150 if mode == "race" else 100)
 			g.money += prize
+			g.Profile.add("races" if mode == "race" else "deliveries")
 			end("G‘alaba! Yulduz: %d, mukofot: %d сомонӣ" % [stars, prize])
 			return
 	if clock > limit: end("Vaqt tugadi")

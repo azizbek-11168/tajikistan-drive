@@ -13,6 +13,7 @@ players, grid, ids = {}, {}, itertools.count(1)
 db = sqlite3.connect(os.getenv("DB", os.path.join(os.path.dirname(os.path.abspath(__file__)), "game.db")))
 os.umask(0o077)
 db.execute("CREATE TABLE IF NOT EXISTS u(name TEXT PRIMARY KEY COLLATE NOCASE, salt BLOB, hash BLOB, token TEXT, data TEXT)")
+db.execute("CREATE TABLE IF NOT EXISTS f(a TEXT COLLATE NOCASE, b TEXT COLLATE NOCASE, PRIMARY KEY(a,b))")
 CARS = {"W124":0,"hatch79":300,"compact84":500,"coupe72":900,"sedan76":1200,"saloon68":1800,"wagon79":2200,"suv90":3000,"cargovan75":1500}
 GUNS = {"Pistolet":500,"Ov miltig'i":1500,"AK-74":2500,"SVD":4000}
 SKINS = {"Male_Adult_05":800,"Female_Adult_04":800,"Business_Male_01":1800,"Business_Female_01":1800,
@@ -41,6 +42,26 @@ def bad(error): return json.dumps({"type":"acc","ok":False,"error":error})
 def digest(pw, salt): return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 100_000)
 def find(token):
     return db.execute("SELECT name,data FROM u WHERE token=? AND json_extract(data,'$.exp')>?", (th(token), time.time())).fetchone() if token else None
+
+def social(name, m):
+    # a -> b yozuvi so'rov; ikki tomonlama yozuv do'stlik
+    op, other, error = m.get("social"), str(m.get("who", ""))[:16], ""
+    if op in ("add", "remove"):
+        row = db.execute("SELECT name FROM u WHERE name=?", (other,)).fetchone()
+        if not row or row[0].lower() == name.lower(): error = "Bunday o'yinchi topilmadi"
+        elif op == "add":
+            if db.execute("SELECT COUNT(*) FROM f WHERE a=?", (name,)).fetchone()[0] >= 100: error = "Ro'yxat to'lgan"
+            else: db.execute("INSERT OR IGNORE INTO f VALUES(?,?)", (name, row[0]))
+        else: db.execute("DELETE FROM f WHERE (a=? AND b=?) OR (a=? AND b=?)", (name, row[0], row[0], name))
+        db.commit()
+    online = {p["name"].lower() for p in players.values()}
+    def people(sql): return [{"name": r[0], "online": r[0].lower() in online} for r in db.execute(sql, (name,))]
+    top = db.execute("SELECT name, json_extract(data,'$.money')+IFNULL(json_extract(data,'$.dep'),0)-IFNULL(json_extract(data,'$.loan'),0) w FROM u ORDER BY w DESC, name LIMIT 20")
+    return json.dumps({"type": "social", "ok": not error, "error": error,
+        "friends": people("SELECT x.b FROM f x JOIN f y ON y.a=x.b AND y.b=x.a WHERE x.a=?"),
+        "incoming": people("SELECT a FROM f x WHERE b=? AND NOT EXISTS(SELECT 1 FROM f y WHERE y.a=x.b AND y.b=x.a)"),
+        "sent": people("SELECT b FROM f x WHERE a=? AND NOT EXISTS(SELECT 1 FROM f y WHERE y.a=x.b AND y.b=x.a)"),
+        "top": [{"name": r[0], "money": r[1]} for r in top]})
 
 async def account(m, ip):
     if "auth" in m:
@@ -74,6 +95,7 @@ async def account(m, ip):
     row = find(m.get("token"))
     if not row: return bad("token")
     name, data = row[0], json.loads(row[1])
+    if "social" in m: return social(name, m)
     error, now = "", time.time()
     d = m.get("delta", 0)
     if isinstance(d, int):

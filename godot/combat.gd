@@ -255,7 +255,9 @@ func _process(dt: float) -> void:
 		g.hero.node.position = at(0, 26, 0.0)
 		say("Siz yaralandingiz. O‘lja qo‘ldan ketdi")
 	elif alarm and p.distance_to(g.bank.position) > 42:
-		if loot: g.net.sync("", {"rob": 1})
+		if loot:
+			g.net.sync("", {"rob": 1})
+			g.Profile.add("robberies")
 		reset()
 		say("Qochib qutuldingiz!")
 	keys = buttons()
@@ -263,8 +265,14 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	var font := get_theme_default_font()
+	const PICS := {"OT": preload("res://ui/fire.png"), "JUMP": preload("res://ui/jump.png"), "SIT": preload("res://ui/crouch.png"), "SHOP": preload("res://ui/shop.png")}
 	for b in keys:
-		draw_circle(b[2], b[3], Color("b91c1c") if b[0] in ["OT", "ROB"] else Color(0.1, 0.15, 0.25, 0.75))
-		draw_string(font, b[2] + Vector2(-b[3], 7), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[3] * 2, 20)
+		if PICS.has(b[0]):
+			var size_b: Vector2 = Vector2.ONE * b[3] * 2.0
+			draw_texture_rect(PICS[b[0]], Rect2(b[2] - size_b / 2, size_b), false, Color(1.4, 1.4, 1.4) if b[0] == "SIT" and crouch else Color.WHITE)
+		else:
+			draw_circle(b[2], b[3], Color(0.03, 0.07, 0.15, 0.9))
+			draw_arc(b[2], b[3], 0, TAU, 48, Color("ef4444") if b[0] == "ROB" else Color("14c8ff"), 4.0, true)
+			draw_string(font, b[2] + Vector2(-b[3], 7), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[3] * 2, 20)
 	if alarm: draw_string(font, Vector2(24, 250), "Sog‘liq: %d%%" % maxi(0, int(hp)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("ff6b6b"))
 	if note_t > 0: draw_string(font, Vector2(0, 200), note, HORIZONTAL_ALIGNMENT_CENTER, get_viewport_rect().size.x, 28, Color.WHITE)

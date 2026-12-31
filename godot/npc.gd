@@ -92,7 +92,7 @@ func setup(game: Node) -> void:
 		var side: Vector3 = Vector3(s[1].z, 0, -s[1].x) * (s[3] / 2.0 + 1.6)
 		var a: Vector3 = s[0] + side
 		var still := k % 4 == 0
-		var h := person(FOLK[k % 4], a.lerp(a + s[1] * s[2], randf()), atan2(s[1].x, s[1].z), "talk" if still else "")
+		var h := person(FOLK[k % 4], a.lerp(a + s[1] * s[2], randf()), atan2(s[1].x, s[1].z), "talk" if still else "kin_walk")
 		if not still:
 			h.a = a
 			h.b = a + s[1] * s[2]
@@ -123,8 +123,6 @@ func _process(dt: float) -> void:
 			if d.length() < 0.6: h.to = h.a if h.to == h.b else h.b
 			h.node.position += d.normalized() * 1.3 * dt
 			h.node.rotation.y = atan2(d.x, d.z)
-			h.ph += dt * 6.5
-			g.walk_pose(h, true)
 		elif h.get("patrol", false):
 			var fwd: Vector3 = h.node.basis.z
 			h.node.position += fwd * 0.9 * dt
