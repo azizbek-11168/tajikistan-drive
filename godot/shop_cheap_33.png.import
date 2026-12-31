@@ -1,0 +1,37 @@
+[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+uid="uid://pdw0xw0mn8sy"
+path="res://.godot/imported/shop_cheap_33.png-1999198cbb49e44fe7f73d472a036833.ctex"
+metadata={
+"vram_texture": false
+}
+generator_parameters={
+"md5": "92d635a86786e17dd5f2e3dca597caba"
+}
+
+[deps]
+
+source_file="res://shop_cheap_33.png"
+dest_files=["res://.godot/imported/shop_cheap_33.png-1999198cbb49e44fe7f73d472a036833.ctex"]
+
+[params]
+
+compress/mode=0
+compress/high_quality=false
+compress/lossy_quality=0.7
+compress/hdr_compression=1
+compress/normal_map=0
+compress/channel_pack=0
+mipmaps/generate=true
+mipmaps/limit=-1
+roughness/mode=0
+roughness/src_normal=""
+process/fix_alpha_border=true
+process/premult_alpha=false
+process/normal_map_invert_y=false
+process/hdr_as_srgb=false
+process/hdr_clamp_exposure=false
+process/size_limit=0
+detect_3d/compress_to=1

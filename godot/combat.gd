@@ -22,6 +22,13 @@ func at(x: float, z: float, y := 0.45) -> Vector3:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	build()
+
+# eng yaqin bank atrofidagi qo'riqchi, mijoz va bankomat
+func build() -> void:
+	if world: world.queue_free()
+	guards = []
+	people = []
 	world = Node3D.new()
 	g.add_child(world)
 	atm = at(9, 11.4)
@@ -97,6 +104,7 @@ func buttons() -> Array:
 	var p: Vector3 = g.hero.node.position
 	if p.distance_to(atm) < 3.0 or p.distance_to(at(-8, 1.4)) < 3.5: list.append(["BANK", "BANK", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
 	if not loot and not alarm and p.distance_to(at(-8, 1.4)) < 3.5: list.append(["ROB", "O‘MARISH", Vector2(s.x / 2 + 70, s.y - 90), 66.0])
+	if g.places.near_shop(p): list.append(["SHOP", "DO‘KON", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
 	return list
 
 func _input(e: InputEvent) -> void:
@@ -109,6 +117,7 @@ func _input(e: InputEvent) -> void:
 				"SIT": crouch = not crouch
 				"BANK": bank_menu()
 				"ROB": rob()
+				"SHOP": g.extras.gun_shop()
 
 func shoot() -> void:
 	if cool > 0: return
@@ -185,6 +194,13 @@ func _process(dt: float) -> void:
 	cool -= dt
 	note_t -= dt
 	if not g.foot: return
+	if not alarm and not loot:
+		var near: Node3D = g.bank
+		for b in g.banks:
+			if b.position.distance_to(g.hero.node.position) < near.position.distance_to(g.hero.node.position): near = b
+		if near != g.bank:
+			g.bank = near
+			build()
 	vy -= 12.0 * dt
 	jump = maxf(0.0, jump + vy * dt)
 	if jump == 0.0: vy = maxf(vy, 0.0)

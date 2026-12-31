@@ -14,6 +14,7 @@ func setup(game: Node) -> void:
 			var n: Vector3 = Vector3(s[1].z, 0, -s[1].x) * side
 			var at: Vector3 = s[0] + s[1] * s[2] * 0.5 + n * (s[3] / 2.0 + 17.0)
 			transform = Transform3D(Basis(Vector3.UP, atan2(-n.x, -n.z)), at)
+			if g.banks.any(func(b): return b.position.distance_to(at) < 150.0): continue
 			if clear_of_roads(): found = true; break
 		if found: break
 	add_child(load("res://bank.glb").instantiate())

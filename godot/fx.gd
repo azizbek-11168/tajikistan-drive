@@ -81,6 +81,7 @@ func plant(root: Node3D, trees: Array) -> void:
 
 # binolar: tekshiruv 2D shakllar bo'yicha, ichidan o'tib bo'lmaydi
 func solid(p: Vector3) -> bool:
+	if g.places and g.places.blocked(p): return true
 	for poly in fixed:
 		if Geometry2D.is_point_in_polygon(Vector2(p.x, p.z), poly): return true
 	var c: Vector2i = g.cell(p.x, p.z)

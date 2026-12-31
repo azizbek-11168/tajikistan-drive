@@ -28,6 +28,8 @@ var hero: Dictionary
 var vehicle: Node3D
 var foot := false
 var bank: Node3D
+var banks: Array = []
+var places: Node3D
 var combat: Control
 var stick: Control
 var lift_btn: Button
@@ -310,7 +312,7 @@ func load_chunk(c: Vector2i, slow := false) -> Node3D:
 		for j in range(10, int(l), 22 if w > 8 else 34):
 			for k in [-1, 1]:
 				var tp: Vector3 = a + d * j + side * k * (w / 2 + 2.0)
-				if not extras.on_road(tp, c, 1.2) and not fx.solid(tp) and not bank.covers(tp): trees.append(tp)
+				if not extras.on_road(tp, c, 1.2) and not fx.solid(tp) and not covered(tp): trees.append(tp)
 		done += 1
 		if done % 6 == 0: await pause_if(slow)
 	for bl in blocks.get(c, []):
@@ -606,6 +608,9 @@ func stick_ui() -> void:
 			layer.add_child(combat)
 			return
 
+func covered(p: Vector3) -> bool:
+	return places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
+
 func set_wheels() -> void:
 	if vehicle == w124:
 		wheels = w124.wheels
@@ -759,9 +764,15 @@ func _ready() -> void:
 	yaw = atan2(d.x, d.z)
 	vehicle = model
 	fronts = w124.fronts
-	bank = preload("res://bank.gd").new()
-	add_child(bank)
-	bank.setup(self)
+	for i in 2:
+		var one: Node3D = preload("res://bank.gd").new()
+		add_child(one)
+		one.setup(self)
+		banks.append(one)
+	bank = banks[0]
+	places = preload("res://places.gd").new()
+	add_child(places)
+	places.setup(self)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	stick = preload("res://joystick.gd").new()

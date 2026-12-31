@@ -109,7 +109,7 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 			for k in [-1, 1]:
 				var p: Vector3 = a + d * j + side * k * (w / 2 + 12)
 				var q := Vector2(p.x, p.z)
-				if not taken.call(q) and not on_road(p, c, 7.0) and not g.bank.covers(p):
+				if not taken.call(q) and not on_road(p, c, 7.0) and not g.covered(p):
 					used[Vector2i(q / 16.0)] = true
 					count += 1
 					await g.pause_if(slow)
