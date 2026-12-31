@@ -31,7 +31,7 @@ func setup(game: Node) -> void:
 		var turn := Basis(Vector3.UP, 0.0)
 		var shift := turn * Vector3(mid.x, 0, mid.z)
 		node.transform = t * Transform3D(turn, Vector3(-shift.x, 0.03, -shift.z))
-		items.append({"t": t, "half": half, "name": e[1]})
+		items.append({"t": t, "half": half, "name": e[1], "model": e[0], "node": node, "bots": []})
 		collide(node)
 		var sign := Label3D.new()
 		sign.text = e[1]
@@ -45,6 +45,7 @@ func setup(game: Node) -> void:
 			for x in [-3.0, 3.0]:
 				var bot: Node3D = load("res://leonex.glb").instantiate()
 				add_child(bot)
+				items[-1].bots.append(bot)
 				var bb := bounds(bot)
 				var k := 2.1 / maxf(0.01, bb.size.y)
 				bot.transform = t * Transform3D(Basis().scaled(Vector3.ONE * k), Vector3(x, -bb.position.y * k, half.y + 1.5))

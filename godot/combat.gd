@@ -15,6 +15,7 @@ var note := ""
 var note_t := 0.0
 var cool := 0.0
 var keys := []
+var guard_scale := 1.0
 
 func at(x: float, z: float, y := 0.45) -> Vector3:
 	return g.bank.transform * Vector3(x, y, z)
@@ -47,6 +48,7 @@ func build() -> void:
 			low = minf(low, y)
 		var k := 1.75 / maxf(0.01, top - low)
 		n.scale *= k
+		guard_scale = k
 		n.position.y = -low * k
 		var anim: AnimationPlayer = null
 		var list := n.find_children("*", "AnimationPlayer", true, false)
@@ -60,6 +62,7 @@ func build() -> void:
 		h.node.position = at(-6 + i * 2.4, 3.5 + (i % 3) * 1.4)
 		h.node.rotation.y = g.bank.rotation.y + PI + randf() - 0.5
 		h.home = h.node.position
+		preload("res://npc.gd").animate(h, "idle" if i % 2 == 0 else "idle2")
 		people.append(h)
 
 func part(size: Vector3, pos: Vector3, color: Color, glow := false) -> void:
@@ -230,7 +233,12 @@ func _process(dt: float) -> void:
 				if want.to_lower() in String(a).to_lower() and q.anim.current_animation != a: q.anim.play(a)
 	for i in people.size():
 		var h: Dictionary = people[i]
-		if not alarm: continue
+		var player: AnimationPlayer = h.node.get_node_or_null("Player")
+		if not alarm:
+			if player and not player.is_playing(): preload("res://npc.gd").animate(h, "idle")
+			continue
+		if player and i % 2 == 1: player.stop()
+		elif player and player.current_animation != "fear": preload("res://npc.gd").animate(h, "fear")
 		if i % 2 == 0:
 			h.node.scale.y = 0.6
 		else:

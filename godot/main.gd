@@ -30,6 +30,8 @@ var foot := false
 var bank: Node3D
 var banks: Array = []
 var places: Node3D
+var npcs: Node3D
+var combat_scale := 1.0
 var combat: Control
 var stick: Control
 var lift_btn: Button
@@ -606,6 +608,10 @@ func stick_ui() -> void:
 			combat = preload("res://combat.gd").new()
 			combat.g = self
 			layer.add_child(combat)
+			combat_scale = combat.guard_scale
+			npcs = preload("res://npc.gd").new()
+			add_child(npcs)
+			npcs.setup(self)
 			return
 
 func covered(p: Vector3) -> bool:
