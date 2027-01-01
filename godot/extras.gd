@@ -134,6 +134,29 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 				elif j % 54 == 30: put.call(["bench", "bush", "bush", "firehydrant"][randi() % 4], e, atan2(-side.x * k, -side.z * k), 4.0)
 		var end: Vector3 = a + d * sg[2]
 		if lights.has(g.key_of(end)) and w > 8: put.call("trafficlight_A", end - d * 6 - side * (w / 2 + 1), atan2(-d.x, -d.z), 4.0)
+	# bo'sh yashil joylar to'ldiriladi
+	if true:
+		var size_c: float = g.CH
+		var origin := Vector2(c) * size_c
+		var step := 20.0
+		for ix in int(size_c / step):
+			for iz in int(size_c / step):
+				var o := origin + Vector2(ix, iz) * step
+				var tile := Rect2(o, Vector2(step, step)).grow(-1.5)
+				var mid := Vector3(o.x + step / 2, 0, o.y + step / 2)
+				if real.any(func(r): return r.intersects(tile)) or on_road(mid, c, 13.0) or g.covered(mid): continue
+				var kind := absi(ix * 7 + iz * 13 + int(o.x / step) * 3) % 5
+				var key: String = ["pave", "park", "lot", "pave", "park"][kind]
+				var y := 0.03
+				var q := [Vector3(tile.position.x, y, tile.position.y), Vector3(tile.end.x, y, tile.position.y), Vector3(tile.end.x, y, tile.end.y), Vector3(tile.position.x, y, tile.end.y)]
+				g.tri(key, q[0], q[1], q[2], Vector3.UP, Vector2(0, 0), Vector2(1, 0), Vector2(1, 1))
+				g.tri(key, q[0], q[2], q[3], Vector3.UP, Vector2(0, 0), Vector2(1, 1), Vector2(0, 1))
+				if kind == 1 or kind == 4:
+					for d in [Vector3(-5, 0, -5), Vector3(5, 0, -4), Vector3(-4, 0, 5), Vector3(6, 0, 6)]: put.call("bush", mid + d, float(ix + iz), 6.0)
+					put.call("bench", mid + Vector3(0, 0, 1), 0.0, 4.0)
+				elif kind != 2:
+					put.call("bush", mid + Vector3(-7, 0, -7), 0.0, 4.0)
+					put.call("streetlight", mid + Vector3(7, 0, 7), PI, 4.0)
 	if not is_instance_valid(root): return
 	for key in g.tools:
 		var mi := MeshInstance3D.new()
@@ -406,8 +429,7 @@ func start() -> void:
 		owned = f.get_value("s", "owned", ["W124"])
 		quality = f.get_value("s", "q", 1)
 		if f.get_value("s", "place", "Душанбе") == g.place:
-			g.car.position = Vector3(f.get_value("s", "x", g.car.position.x), 0, f.get_value("s", "z", g.car.position.z))
-			g.yaw = f.get_value("s", "yaw", g.yaw)
+			g.car.position = g.home_spawn
 		g.stream(g.car.position, true)
 	var drop := BoxMesh.new()
 	var m := StandardMaterial3D.new()

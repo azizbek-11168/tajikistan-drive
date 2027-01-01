@@ -107,6 +107,8 @@ func buttons() -> Array:
 	var p: Vector3 = g.hero.node.position
 	if p.distance_to(atm) < 3.0 or p.distance_to(at(-8, 1.4)) < 3.5: list.append(["BANK", "BANK", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
 	if not loot and not alarm and p.distance_to(at(-8, 1.4)) < 3.5: list.append(["ROB", "O‘MARISH", Vector2(s.x / 2 + 70, s.y - 90), 66.0])
+	if g.extras.guns.size() > 1: list.append(["GUN", gun(), Vector2(s.x - 130, s.y - 455), 44.0])
+	if g.net and g.net.armor < 100: list.append(["ARMOR", "BRON 300", Vector2(s.x - 450, s.y - 100), 52.0])
 	if g.places.near_shop(p): list.append(["SHOP", "DO‘KON", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
 	return list
 
@@ -116,18 +118,29 @@ func _input(e: InputEvent) -> void:
 		if e.position.distance_to(b[2]) <= b[3]:
 			match b[0]:
 				"OT": shoot()
+				"GUN": gun_i += 1
+				"ARMOR":
+					if g.money >= 300 and g.net.send({"armor": 1}): say("Bronejilet so‘raldi")
+					else: say("Pul yoki aloqa yetarli emas")
 				"JUMP": if jump <= 0.0: vy = 4.2
 				"SIT": crouch = not crouch
 				"BANK": bank_menu()
 				"ROB": rob()
 				"SHOP": g.extras.gun_shop()
 
+var gun_i := 0
+
+func gun() -> String:
+	var guns: Array = g.extras.guns
+	return "" if guns.is_empty() else guns[gun_i % guns.size()]
+
 func shoot() -> void:
 	if cool > 0: return
 	if g.extras.guns.is_empty():
 		say("Qurol yo‘q: MENYU → QUROL DO‘KONI")
 		return
-	cool = 0.35
+	cool = {"AK-74": 0.2, "Ov miltig'i": 0.95, "SVD": 1.25}.get(gun(), 0.42)
+	g.police.crime(1)
 	var p: Vector3 = g.hero.node.position
 	var fwd := Vector3(sin(g.hero_yaw), 0, cos(g.hero_yaw))
 	var best = null
@@ -136,6 +149,20 @@ func shoot() -> void:
 		var d: Vector3 = q.node.position - p
 		if d.length() < 35 and fwd.dot(d.normalized()) > 0.75 and (best == null or d.length() < best.node.position.distance_to(p)): best = q
 	var end: Vector3 = p + fwd * 25 + Vector3.UP * 1.2
+	# haqiqiy o'yinchini nishonga olamiz; zararni server hisoblaydi
+	var target := -1
+	var reach: float = {"AK-74": 70.0, "Ov miltig'i": 25.0, "SVD": 160.0}.get(gun(), 45.0)
+	if g.net:
+		for id in g.net.others:
+			var o: Dictionary = g.net.others[id]
+			var d: Vector3 = o.node.position - p
+			if o.foot and d.length() < reach and fwd.dot(d.normalized()) > 0.9:
+				reach = d.length()
+				target = id
+		if target >= 0:
+			end = g.net.others[target].node.position + Vector3.UP * 1.2
+			best = null
+		g.net.send({"shot": target, "gun": gun()})
 	if best != null:
 		end = best.node.position + Vector3.UP * 1.2
 		best.hp -= 50 if g.extras.guns.size() > 1 else 34
@@ -144,7 +171,7 @@ func shoot() -> void:
 			best.node.rotation.x = -PI / 2
 			best.node.position.y += 0.2
 	tracer(p + Vector3.UP * 1.3, end, Color("ffd34d"))
-	start_alarm()
+	if p.distance_to(g.bank.position) < 45: start_alarm()
 
 func tracer(a: Vector3, b: Vector3, color: Color) -> void:
 	var m := MeshInstance3D.new()
@@ -274,5 +301,8 @@ func _draw() -> void:
 		else:
 			draw_texture_rect(preload("res://ui/round.png"), Rect2(b[2] - Vector2.ONE * b[3], Vector2.ONE * b[3] * 2), false)
 			draw_string(font, b[2] + Vector2(-b[3], 7), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[3] * 2, 20)
-	if alarm: draw_string(font, Vector2(24, 250), "Sog‘liq: %d%%" % maxi(0, int(hp)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("ff6b6b"))
+	var health: int = maxi(0, mini(int(hp), g.net.hp if g.net else 100))
+	for it in [[health, Color("ef233c"), 124.0], [g.net.armor if g.net else 0, Color("1e90ff"), 142.0]]:
+		draw_rect(Rect2(24, it[2], 220, 16), Color(0, 0, 0, 0.6))
+		draw_rect(Rect2(26, it[2] + 2, 216 * it[0] / 100.0, 12), it[1])
 	if note_t > 0: draw_string(font, Vector2(0, 200), note, HORIZONTAL_ALIGNMENT_CENTER, get_viewport_rect().size.x, 28, Color.WHITE)

@@ -19,6 +19,9 @@ GUNS = {"Pistolet":500,"Ov miltig'i":1500,"AK-74":2500,"SVD":4000}
 SKINS = {"Male_Adult_05":800,"Female_Adult_04":800,"Business_Male_01":1800,"Business_Female_01":1800,
          "blocky_01_hero":1000,"blocky_03_knight":2000,"blocky_05_wizard":2000,"blocky_06_pirate":2200,
          "blocky_07_astronaut":3500,"blocky_08_robot":4000,"blocky_09_zombie":1200,"blocky_19_princess":3500}
+# qurol: (zarar, masofa m, oraliq s)
+WEAPONS = {"Pistolet":(20,45,.4),"Ov miltig'i":(45,25,.9),"AK-74":(15,70,.18),"SVD":(60,160,1.2)}
+ARMOR = 300
 fails, conns, regs = {}, {}, {}
 HERE = os.path.dirname(os.path.abspath(__file__))
 def th(token): return hashlib.sha256(str(token).encode()).hexdigest()
@@ -161,6 +164,40 @@ def nearby(p):
                 if i != p["id"] and meters(p, q) < 800:
                     yield q
 
+def state(p):
+    return json.dumps({"type": "hp", "hp": p["hp"], "armor": p["armor"], "kills": p["kills"]})
+
+def account_data(p):
+    row = find(p.get("token"))
+    return (row[0], json.loads(row[1])) if row else (None, None)
+
+# urilish serverda hisoblanadi: qurol egaligi, masofa va tezlik tekshiriladi
+def shoot(me, m, now):
+    name, data = account_data(me)
+    gun, q = str(m.get("gun")), players.get(m.get("shot") if type(m.get("shot")) is int else None)
+    if not data or gun not in WEAPONS or gun not in data.get("guns", []) or not me["foot"]: return []
+    damage, reach, wait = WEAPONS[gun]
+    if now - me["st"] < wait: return []
+    me["st"] = now
+    me["safe"] = 0          # otgan o'yinchi himoyasini yo'qotadi
+    if not q or q is me or not q["foot"] or now < q["safe"] or meters(me, q) > reach: return []
+    soak = min(q["armor"], damage * 2 // 3)
+    q["armor"] -= soak
+    q["hp"] -= damage - soak
+    if q["hp"] > 0: return [(q, state(q))]
+    q.update(hp=100, armor=0, safe=now + 6)
+    me["kills"] += 1
+    note = json.dumps({"type": "chat", "name": "Server", "text": "%s %s ni yiqitdi" % (me["name"], q["name"])})
+    return [(q, json.dumps({"type": "dead", "by": me["name"]})), (q, state(q)), (me, state(me))] + [(p, note) for p in players.values()]
+
+def buy_armor(me):
+    name, data = account_data(me)
+    if not data or data["money"] < ARMOR or me["armor"] >= 100: return []
+    data["money"] -= ARMOR
+    db.execute("UPDATE u SET data=? WHERE name=?", (json.dumps(data), name)); db.commit()
+    me["armor"] = 100
+    return [(me, state(me))]
+
 async def handle(ws):
     me = None
     ip = (ws.remote_address or ["?"])[0]
@@ -186,6 +223,11 @@ async def handle(ws):
                     out = json.dumps({"type": "chat", "name": me["name"], "text": text})
                     broadcast([p["ws"] for p in players.values()], out)
                 continue
+            if "shot" in m or "armor" in m:
+                if me:
+                    for p, out in (shoot(me, m, now) if "shot" in m else buy_armor(me)):
+                        broadcast([p["ws"]], out)
+                continue
             if not valid(m): continue
             if me is None:
                 if len(players) >= 50: break
@@ -193,7 +235,9 @@ async def handle(ws):
                 if row: m["name"] = row[0]
                 else: m["name"] = "Mehmon %d" % (hash(ip) % 1000)
                 me = {"id": next(ids), "ws": ws, "name": str(m.get("name", "Haydovchi"))[:16], "car": str(m.get("car", "W124"))[:16],
-                      "lat": m["lat"], "lon": m["lon"], "yaw": m["yaw"], "v": 0.0, "t": now}
+                      "lat": m["lat"], "lon": m["lon"], "yaw": m["yaw"], "v": 0.0, "t": now,
+                      "token": m.get("token"), "foot": False, "ch": "", "car_at": None,
+                      "hp": 100, "armor": 0, "kills": 0, "st": 0, "safe": now + 6}
                 players[me["id"]] = me
                 move(me, m["lat"], m["lon"])
                 await ws.send(json.dumps({"type": "welcome", "id": me["id"]}))
@@ -204,6 +248,9 @@ async def handle(ws):
                 continue
             me.update(yaw=m["yaw"], v=max(-MAX_SPEED, min(MAX_SPEED, m["v"])), car=str(m.get("car", me["car"]))[:16], t=now)
             move(me, m["lat"], m["lon"])
+            c = m.get("car_at")
+            me.update(foot=m.get("foot") is True, ch=str(m.get("ch", ""))[:24], token=m.get("token"),
+                      car_at=c if isinstance(c, list) and len(c) == 3 and all(isinstance(x, (int, float)) and math.isfinite(x) for x in c) else None)
     except Exception:
         pass
     finally:
@@ -216,7 +263,7 @@ async def tick():
     while True:
         await asyncio.sleep(0.1)
         for p in list(players.values()):
-            near = [{k: q[k] for k in ("id", "name", "car", "lat", "lon", "yaw", "v")} for q in itertools.islice(nearby(p), 30)]
+            near = [{k: q[k] for k in ("id", "name", "car", "lat", "lon", "yaw", "v", "foot", "ch", "car_at")} for q in itertools.islice(nearby(p), 30)]
             try: await asyncio.wait_for(p["ws"].send(json.dumps({"type": "near", "players": near, "online": len(players)})), 0.2)
             except Exception: pass
 

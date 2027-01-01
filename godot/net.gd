@@ -33,7 +33,7 @@ func _ready() -> void:
 	layer.layer = 5
 	add_child(layer)
 	log = Label.new()
-	log.position = Vector2(24, 150)
+	log.position = Vector2(330, 130)
 	log.add_theme_constant_override("outline_size", 8)
 	log.add_theme_color_override("font_outline_color", Color.BLACK)
 	layer.add_child(log)
@@ -81,6 +81,16 @@ func connect_now() -> void:
 	synced = g.money
 	if ws.connect_to_url(url.replace("ws://", "wss://"), preload("res://api.gd").tls()) != OK: ws = null
 
+const Chars = preload("res://chars.gd")
+var hp := 100
+var armor := 0
+var kills := 0
+
+func send(msg: Dictionary) -> bool:
+	if not ws or ws.get_ready_state() != WebSocketPeer.STATE_OPEN: return false
+	ws.send_text(JSON.stringify(msg))
+	return true
+
 func status() -> String:
 	if url == "": return "Oflayn"
 	return "Onlayn: %d" % online if ws and ws.get_ready_state() == WebSocketPeer.STATE_OPEN else "Ulanmoqda…"
@@ -103,8 +113,13 @@ func _process(dt: float) -> void:
 	send_t -= dt
 	if send_t <= 0:
 		send_t = 0.1
-		var ll := lat_lon(g.car.position)
-		ws.send_text(JSON.stringify({"token": token, "name": user, "car": g.vehicle.get_meta("name", "W124"), "lat": ll.x, "lon": ll.y, "yaw": g.yaw, "v": g.v}))
+		var ll := lat_lon(g.hero.node.position if g.foot else g.car.position)
+		var msg := {"token": token, "name": user, "car": g.vehicle.get_meta("name", "W124"), "lat": ll.x, "lon": ll.y,
+			"yaw": g.hero_yaw if g.foot else g.yaw, "v": 0.0 if g.foot else g.v, "foot": g.foot, "ch": g.hero.id}
+		if g.foot:
+			var c := lat_lon(g.car.position)
+			msg.car_at = [c.x, c.y, g.yaw]
+		send(msg)
 	while ws.get_available_packet_count() > 0:
 		var m: Variant = JSON.parse_string(ws.get_packet().get_string_from_utf8())
 		if m is Dictionary and m.get("type") == "near":
@@ -126,6 +141,14 @@ func _process(dt: float) -> void:
 			get_tree().paused = false
 			get_tree().change_scene_to_file("res://garage.tscn")
 			return
+		elif m is Dictionary and m.get("type") == "hp":
+			hp = int(m.hp)
+			armor = int(m.armor)
+			if int(m.kills) > kills: g.Profile.add("kills", int(m.kills) - kills)
+			if int(m.kills) > kills and g.police: g.police.crime(2)
+			kills = int(m.kills)
+		elif m is Dictionary and m.get("type") == "dead":
+			g.respawn("%s sizni yiqitdi" % m.by)
 		elif m is Dictionary and m.get("type") == "chat":
 			lines.append("%s: %s" % [m.name, m.text])
 			while lines.size() > 5: lines.remove_at(0)
@@ -142,20 +165,37 @@ func apply(list: Array) -> void:
 	for p in list:
 		var id := int(p.id)
 		var at := local(p.lat, p.lon)
-		# mashinasini almashtirgan bo'lsa, qaytadan yasaymiz
-		if others.has(id) and others[id].car != p.car: drop(id)
+		var foot: bool = p.get("foot", false)
+		var ch: String = Chars.find(str(p.get("ch", "")))[0]
+		var key := "%s|%s|%s" % [p.car, foot, ch]
+		# ko'rinishi o'zgarsa (mashinadan tushdi, qahramon almashdi) qayta yasaymiz
+		if others.has(id) and others[id].key != key: drop(id)
 		if not others.has(id):
 			var car: String = p.car if p.car in g.CARS else "sedan76"
-			var node: Node3D = g.make_car(car, false)
+			var h := {}
+			var node: Node3D
+			if foot:
+				h = Chars.make(g, ch)
+				Chars.play(h, "idle")
+				node = h.node
+			else:
+				node = g.make_car(car, false)
 			node.position = at
 			var tag := Label3D.new()
 			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 			tag.position.y = 2.4
-			tag.pixel_size = 0.01
+			tag.pixel_size = 0.008
 			tag.outline_size = 10
 			node.add_child(tag)
-			others[id] = {"node": node, "tag": tag, "name": p.name, "car": p.car}
+			others[id] = {"node": node, "tag": tag, "name": p.name, "key": key, "h": h, "foot": foot, "park": null, "goal": at, "yaw": float(p.yaw)}
 		var o: Dictionary = others[id]
+		if foot: Chars.play(o.h, "walk" if at.distance_to(o.goal) > 0.08 else "idle")
+		var c: Variant = p.get("car_at")
+		if foot and c is Array:
+			if not o.park:
+				o.park = g.make_car(p.car if p.car in g.CARS else "sedan76", false)
+			o.park.position = local(c[0], c[1])
+			o.park.rotation.y = c[2]
 		o.goal = at
 		o.yaw = float(p.yaw)
 		o.v = float(p.v)
@@ -166,4 +206,5 @@ func apply(list: Array) -> void:
 
 func drop(id: int) -> void:
 	others[id].node.queue_free()
+	if others[id].park: others[id].park.queue_free()
 	others.erase(id)

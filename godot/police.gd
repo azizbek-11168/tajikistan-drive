@@ -13,6 +13,18 @@ var lost := 0.0
 var immune := 5.0
 var note := 0.0
 var last_light := Vector2i.MAX
+var stars := 0
+
+# jinoyat: yulduz qo'shiladi va militsiya quvadi
+func crime(n: int) -> void:
+	stars = mini(3, stars + n)
+	if not cop:
+		immune = 0.0
+		wanted("Qidiruvdasiz!")
+
+func clear() -> void:
+	stars = 0
+	if cop: finish("")
 
 func setup(game) -> void:
 	g = game
@@ -43,7 +55,8 @@ func say(text: String) -> void:
 	note = 3.0
 
 func wanted(reason: String) -> void:
-	if cop or immune > 0 or g.foot: return
+	if cop or immune > 0: return
+	stars = maxi(stars, 1)
 	var back := Vector3(sin(g.yaw), 0, cos(g.yaw))
 	cop = g.make_car("sedan76", false)
 	cop.position = g.car.position - back * 45
@@ -103,7 +116,7 @@ func _process(dt: float) -> void:
 			last_light = g.key_of(end)
 			wanted("Qizil chiroqdan o‘tdingiz.")
 		break
-	if note <= 0: info.text = "Militsiya quvyapti" if cop else light
+	if note <= 0: info.text = "Militsiya quvyapti " + "★".repeat(stars) if cop else light
 	info.modulate = Color("ff5555") if cop or "QIZIL" in info.text else (Color("55ff88") if "YASHIL" in info.text else Color.WHITE)
 	if not cop: return
 	var flash := int(t * 6) % 2
@@ -118,16 +131,19 @@ func _process(dt: float) -> void:
 		if path.size() > 1: path.remove_at(0)
 	while path.size() and cop.position.distance_to(path[0]) < 5: path.remove_at(0)
 	var aim: Vector3 = target if dist < 25 or path.is_empty() else path[0]
-	speed = move_toward(speed, 0.0 if dist < 8 else 27.0, 9.0 * dt)
+	speed = move_toward(speed, 0.0 if dist < 8 else 22.0 + stars * 4.0, 9.0 * dt)
 	var step := cop.position.move_toward(aim, speed * dt)
 	if not g.fx.solid(step) and step.distance_to(target) > 6.0: cop.position = step
 	var to := aim - cop.position
 	if to.length() > 1: cop.rotation.y = lerp_angle(cop.rotation.y, atan2(to.x, to.z), minf(1, dt * 5))
-	held = held + dt if dist < 11 and absf(g.v) < 2 else 0.0
+	held = held + dt if dist < 11 and (g.foot or absf(g.v) < 2) else 0.0
 	lost = lost + dt if dist > 140 else 0.0
 	if held > 1.5:
-		var fine := mini(100, g.money)
+		var fine := mini(100 * maxi(1, stars), g.money)
 		g.money -= fine
+		stars = 0
 		finish("Ushlandingiz. Jarima: %d сомонӣ" % fine)
 	elif lost > 7:
+		stars = 0
+		g.Profile.add("escapes")
 		finish("Militsiyadan qutuldingiz")

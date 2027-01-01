@@ -156,6 +156,20 @@ func build_world() -> void:
 			img.fill_rect(Rect2i(x * 64 + 4, 14, 56, 46), Color("456078"))
 			img.fill_rect(Rect2i(x * 64 + 31, 14, 2, 46), Color("20252d"))
 		img.fill_rect(Rect2i(0, 6, 256, 3), Color("f2c14e"))), 0.2)
+	mats["pave"] = mat(Color.WHITE, paint(128, 128, func(img: Image):
+		img.fill(Color("a9a398"))
+		for i in 8:
+			img.fill_rect(Rect2i(i * 16, 0, 1, 128), Color("8b867d"))
+			img.fill_rect(Rect2i(0, i * 16, 128, 1), Color("8b867d"))), 0.9)
+	mats["lot"] = mat(Color.WHITE, paint(128, 128, func(img: Image):
+		img.fill(Color("4b4e54"))
+		for i in 6: img.fill_rect(Rect2i(8 + i * 22, 6, 2, 46), Color("e5e7eb"))
+		for i in 6: img.fill_rect(Rect2i(8 + i * 22, 76, 2, 46), Color("e5e7eb"))), 0.9)
+	mats["park"] = mat(Color.WHITE, paint(128, 128, func(img: Image):
+		img.fill(Color("4f7a38"))
+		for i in 900: img.set_pixel((i * 37) % 128, (i * 91 + i / 7) % 128, Color("689648"))
+		img.fill_rect(Rect2i(58, 0, 12, 128), Color("c2b49a"))
+		img.fill_rect(Rect2i(0, 58, 128, 12), Color("c2b49a"))), 1.0)
 	mats["trim"] = mat(Color("d9d6cf"), null, 0.6)
 	mats["roof"] = mat(Color("6d6a66"), null, 0.9)
 	crown.radius = 2.0
@@ -577,7 +591,9 @@ func use_door() -> void:
 			found = -2
 			best = p
 	if dist > 5: return
+	if found >= 0: police.crime(1)
 	if best != car:
+		if found >= 0: Profile.add("jacked")
 		var old := vehicle
 		var where := car.global_transform
 		car.remove_child(old)
@@ -663,6 +679,9 @@ func stick_ui() -> void:
 			combat = preload("res://combat.gd").new()
 			combat.g = self
 			layer.add_child(combat)
+			story = preload("res://story.gd").new()
+			story.g = self
+			add_child(story)
 			combat_scale = combat.guard_scale
 			npcs = preload("res://npc.gd").new()
 			add_child(npcs)
@@ -752,6 +771,21 @@ func button(text: String, action: String, pos: Vector2, r: float, layer: CanvasL
 const Chars = preload("res://chars.gd")
 const Profile = preload("res://profile.gd")
 var play_t := 0.0
+var story: Node
+
+# yiqilganda yoki hibsga olinganda umumiy maydonga qaytadi
+func respawn(text: String) -> void:
+	foot = false
+	hero.node.visible = false
+	v = 0.0
+	car.position = home_spawn
+	if net: net.hp = 100
+	combat.reset()
+	police.clear()
+	combat.say(text)
+	story.banner(text)
+
+var home_spawn := Vector3.ZERO
 
 func saved_char() -> String:
 	var f := ConfigFile.new()
@@ -772,7 +806,7 @@ func _ready() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(8000, 8000)
 	ground.mesh = plane
-	ground.material_override = mat(Color("5c6640"))
+	ground.material_override = mat(Color("77766c"))
 	add_child(ground)
 	sky.sky_top_color = Color("2f6fc4")
 	sky.sky_horizon_color = Color("cfe4f7")
@@ -823,6 +857,9 @@ func _ready() -> void:
 		d = start[1]
 	car.position = start[0] + Vector3(d.z, 0, -d.x) * 3
 	yaw = atan2(d.x, d.z)
+	# hamma o'yinchi bitta umumiy maydonga tushadi
+	home_spawn = car.position + d * randf_range(-12, 12)
+	car.position = home_spawn
 	vehicle = model
 	fronts = w124.fronts
 	for i in 2:
