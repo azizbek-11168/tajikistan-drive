@@ -90,14 +90,13 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 	var put := func(n: String, p: Vector3, yaw: float, s: float):
 		if not sets.has(n): sets[n] = []
 		sets[n].append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), p))
-	var used := {}
-	for bl in g.blocks.get(c, []): used[Vector2i(Vector2(bl[1][0], bl[1][1]) / 16.0)] = true
-	var taken := func(q: Vector2) -> bool:
-		var k := Vector2i(q / 16.0)
-		for x in [-1, 0, 1]:
-			for y in [-1, 0, 1]:
-				if used.has(k + Vector2i(x, y)): return true
-		return false
+	var real: Array[Rect2] = []
+	for x in [-1, 0, 1]:
+		for y in [-1, 0, 1]:
+			for bl in g.blocks.get(c + Vector2i(x, y), []):
+				var r := Rect2(bl[1][0], bl[1][1], 0, 0)
+				for i in range(2, bl[1].size() - 1, 2): r = r.expand(Vector2(bl[1][i], bl[1][i + 1]))
+				real.append(r)
 	var count := 0
 	g.tools = {}
 	for sg in g.roads.get(c, []):
@@ -105,22 +104,30 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 		var d: Vector3 = sg[1]
 		var side := Vector3(d.z, 0, -d.x)
 		var w: float = sg[3]
-		for j in range(12, int(sg[2]) - 8, 18):
+		# bitta ko'chada bir xil balandlik va uslub
+		var line := absi(int(d.x * 10) * 31 + int(d.z * 10) * 17 + int(a.x * d.z - a.z * d.x) / 20)
+		for j in range(12, int(sg[2]) - 8, 22):
 			for k in [-1, 1]:
 				var p: Vector3 = a + d * j + side * k * (w / 2 + 12)
-				var q := Vector2(p.x, p.z)
-				if not taken.call(q) and not on_road(p, c, 7.0) and not g.covered(p):
-					used[Vector2i(q / 16.0)] = true
+				var yw := atan2(-side.x * k, -side.z * k)
+				var fp := PackedVector2Array()
+				for corner in [Vector2(-9, -4.5), Vector2(9, -4.5), Vector2(9, 4.5), Vector2(-9, 4.5)]:
+					var cp: Vector3 = p + Basis(Vector3.UP, yw) * Vector3(corner.x, 0, corner.y)
+					fp.append(Vector2(cp.x, cp.z))
+				var area := Rect2(fp[0], Vector2.ZERO)
+				for v in fp: area = area.expand(v)
+				var free := w >= 7 and not real.any(func(r): return r.grow(3).intersects(area.grow(-0.5)))
+				if free:
+					for v in Array(fp) + [Vector2(p.x, p.z)]:
+						var at := Vector3(v.x, 0, v.y)
+						if on_road(at, c, 2.0) or g.covered(at): free = false
+				if free:
+					real.append(area)
 					count += 1
 					await g.pause_if(slow)
-					var yw := atan2(-side.x * k, -side.z * k)
-					var fp := PackedVector2Array()
-					for corner in [Vector2(-6, -4.5), Vector2(6, -4.5), Vector2(6, 4.5), Vector2(-6, 4.5)]:
-						var cp: Vector3 = p + Basis(Vector3.UP, yw) * Vector3(corner.x, 0, corner.y)
-						fp.append(Vector2(cp.x, cp.z))
-					g.house(fp, [7.0, 10.0, 13.0, 16.4][randi() % 4])
+					g.house(fp, [13.0, 16.4, 16.4, 26.0][line % 4], [0, 1, 3, 2][line % 4])
 					g.fx.add_wall(c, fp)
-					if randf() < 0.45: add_sign(root, p, yw)
+					if line % 4 != 3 and j % 44 == 12: add_sign(root, p, yw)
 				var e: Vector3 = a + d * j + side * k * (w / 2 + 1.6)
 				if on_road(e, c, 1.0): continue
 				if w > 8 and j % 36 == 12: put.call("streetlight", e, atan2(side.x * k, side.z * k), 4.0)

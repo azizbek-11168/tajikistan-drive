@@ -148,17 +148,16 @@ func build_world() -> void:
 				img.fill_rect(Rect2i(93, 0, 2, 64), Color.WHITE))
 	mats = {"road": mat(Color.WHITE, asphalt.call(true)), "lane": mat(Color.WHITE, asphalt.call(false)), "side": mat(Color("bdb6a8")), "roof": mat(Color("9a4a38"))}
 	style = "london" if absf(lon0) < 2 and lat0 > 50 else ("newyork" if lon0 < -60 else ("tokyo" if lon0 > 130 else "asia"))
-	var colors := ["3d78b8", "2f8f93", "8a7355", "56657a"]
 	for i in 4:
-		mats["wall%d" % i] = wall_mat(Color(colors[i]))
+		mats["wall%d" % i] = wall_mat(i)
 	mats["base"] = mat(Color.WHITE, paint(256, 64, func(img: Image):
 		img.fill(Color("20252d"))
 		for x in 4:
-			img.fill_rect(Rect2i(x * 64 + 4, 14, 56, 46), Color("8fd0f0"))
+			img.fill_rect(Rect2i(x * 64 + 4, 14, 56, 46), Color("456078"))
 			img.fill_rect(Rect2i(x * 64 + 31, 14, 2, 46), Color("20252d"))
 		img.fill_rect(Rect2i(0, 6, 256, 3), Color("f2c14e"))), 0.2)
-	mats["trim"] = mat(Color("e8edf2"), null, 0.35)
-	mats["roof"] = mat(Color("3a414b"), null, 0.7)
+	mats["trim"] = mat(Color("d9d6cf"), null, 0.6)
+	mats["roof"] = mat(Color("6d6a66"), null, 0.9)
 	crown.radius = 2.0
 	crown.height = 3.6
 	crown.radial_segments = 8
@@ -185,36 +184,74 @@ func pause_if(slow: bool) -> void:
 
 var style := "asia"
 
-func wall_mat(base: Color) -> StandardMaterial3D:
-	var img := Image.create(256, 256, false, Image.FORMAT_RGB8)
-	var lit := Image.create(256, 256, false, Image.FORMAT_RGB8)
-	lit.fill(Color.BLACK)
-	facade(img, base, lit)
-	img.generate_mipmaps()
-	lit.generate_mipmaps()
-	var m := mat(Color.WHITE, ImageTexture.create_from_image(img), 0.18)
-	m.metallic = 0.45
+# fasad turlari: 0 oq turar joy, 1 och sariq tosh, 2 shisha ofis, 3 kulrang zamonaviy
+func wall_mat(kind: int) -> StandardMaterial3D:
+	var maps := []
+	for i in 4: maps.append(Image.create(512, 512, false, Image.FORMAT_RGB8))
+	facade(maps[0], maps[1], maps[2], maps[3], kind)
+	maps[3].bump_map_to_normal_map(5.0)
+	for t in maps: t.generate_mipmaps()
+	var m := mat(Color.WHITE, ImageTexture.create_from_image(maps[0]), 1.0)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.roughness_texture = ImageTexture.create_from_image(maps[1])
+	m.metallic = 1.0
+	m.metallic_texture = m.roughness_texture
+	m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
 	m.emission_enabled = true
-	m.emission_texture = ImageTexture.create_from_image(lit)
+	m.emission_texture = ImageTexture.create_from_image(maps[2])
 	m.emission = Color.BLACK
 	m.emission_energy_multiplier = 0.55
+	m.normal_enabled = true
+	m.normal_texture = ImageTexture.create_from_image(maps[3])
 	return m
 
-# shisha parda devor: 4 qavat x 4 panel
-func facade(img: Image, base: Color, lit: Image) -> void:
-	for y in 256:
-		img.fill_rect(Rect2i(0, y, 256, 1), base.lightened(0.35).lerp(base.darkened(0.25), (y % 64) / 64.0))
+# surface: R = g'adir-budurlik, G = metalllik; height: chuqurlik
+func part(img: Image, surf: Image, height: Image, r: Rect2i, c: Color, rough: float, metal: float, depth: float) -> void:
+	img.fill_rect(r, c)
+	surf.fill_rect(r, Color(rough, metal, 0))
+	height.fill_rect(r, Color(depth, depth, depth))
+
+# 512 px = 12 m kenglik va 4 qavat
+func facade(img: Image, surf: Image, lit: Image, height: Image, kind: int) -> void:
+	var wall: Color = [Color("e9e6df"), Color("d9c7a3"), Color("9fb2c2"), Color("b9bcc0")][kind]
+	part(img, surf, height, Rect2i(0, 0, 512, 512), wall, 0.85, 0.0, 0.6)
+	lit.fill(Color.BLACK)
+	for i in 9000:
+		var p := Vector2i(randi() % 512, randi() % 512)
+		img.set_pixelv(p, wall.darkened(randf() * 0.07))
+	var glass := kind == 2
 	for y in 4:
 		for x in 4:
-			if (x * 5 + y * 3) % 7 == 0:
-				lit.fill_rect(Rect2i(x * 64 + 3, y * 64 + 3, 58, 50), Color("ffd9a0"))
-		img.fill_rect(Rect2i(0, y * 64 + 54, 256, 10), Color("dfe5ea"))
-		img.fill_rect(Rect2i(0, y * 64 + 63, 256, 1), Color("59636e"))
-	for x in 8:
-		img.fill_rect(Rect2i(x * 32, 0, 2, 256), Color("cfd8e0"))
+			var o := Vector2i(x * 128, y * 128)
+			var win := Rect2i(o + Vector2i(3, 3), Vector2i(122, 110)) if glass else Rect2i(o + Vector2i(30, 20), Vector2i(68, 88))
+			if kind == 3: win = Rect2i(o + Vector2i(10, 24), Vector2i(108, 80))
+			part(img, surf, height, win.grow(5), Color("e8ebee") if kind != 3 else Color("3c4148"), 0.45, 0.2, 0.75)
+			# derazada osmon aksi
+			var tint := randf() * 0.12
+			for row in win.size.y:
+				var t := float(row) / win.size.y
+				part(img, surf, height, Rect2i(win.position + Vector2i(0, row), Vector2i(win.size.x, 1)), Color("8db4d8").lerp(Color("1d2f45"), t).lightened(tint), 0.08, 0.75, 0.2)
+			if (x * 5 + y * 3 + kind) % 7 == 0: lit.fill_rect(win, Color("ffd9a0"))
+			elif not glass and (x + y * 3 + kind) % 5 == 0:
+				img.fill_rect(Rect2i(win.position, Vector2i(win.size.x, win.size.y / 3)), Color("d8d2c6"))
+			part(img, surf, height, Rect2i(win.position + Vector2i(win.size.x / 2 - 1, 0), Vector2i(3, win.size.y)), Color("cfd5da"), 0.4, 0.3, 0.6)
+			# balkon: har ikkinchi ustunda
+			if kind < 2 and x % 2 == 1:
+				part(img, surf, height, Rect2i(o + Vector2i(16, 102), Vector2i(96, 8)), wall.darkened(0.25), 0.7, 0.0, 1.0)
+				part(img, surf, height, Rect2i(o + Vector2i(18, 80), Vector2i(92, 3)), Color("4a5058"), 0.35, 0.6, 0.95)
+				for bx in range(20, 110, 9):
+					part(img, surf, height, Rect2i(o + Vector2i(bx, 82), Vector2i(2, 20)), Color("4a5058"), 0.35, 0.6, 0.9)
+		var slab := Color("dde3e8") if glass else wall.lightened(0.25)
+		part(img, surf, height, Rect2i(0, y * 128 + 118, 512, 10), slab, 0.6, 0.0, 0.9)
+		img.fill_rect(Rect2i(0, y * 128 + 127, 512, 1), wall.darkened(0.4))
 
-func house(pts: PackedVector2Array, h: float) -> void:
-	var key := "wall%d" % (absi(int(pts[0].x + pts[0].y)) % 4)
+func house(pts: PackedVector2Array, h: float, kind := -1) -> void:
+	var span := Rect2(pts[0], Vector2.ZERO)
+	for p in pts: span = span.expand(p)
+	# baland va juda katta binolar shisha; qolganlari turar joy uslubida
+	var office := h >= 24 or span.get_area() > 2500
+	var key := "wall%d" % kind if kind >= 0 else "wall%d" % (2 if office else [0, 1, 3][absi(int(pts[0].x + pts[0].y)) % 3])
 	var cw := Geometry2D.is_polygon_clockwise(pts)
 	var at := func(p: Vector2, y: float) -> Vector3: return Vector3(p.x, y, p.y)
 	var mid := Vector2.ZERO
@@ -252,6 +289,8 @@ func house(pts: PackedVector2Array, h: float) -> void:
 					y -= 3.2
 		if hip:
 			tri("roof", at.call(a2, h + 0.12), at.call(b2, h + 0.12), at.call(mid, h + 2.4), n + Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+	if span.get_area() > 150 and Geometry2D.is_point_in_polygon(mid, pts):
+		roof_unit(mid, h, Vector3(3.0, 1.4, 2.2))
 	if not hip:
 		var idx := Geometry2D.triangulate_polygon(pts)
 		for i in range(0, idx.size(), 3):
@@ -268,21 +307,17 @@ static func bounds(n: Node, xf := Transform3D.IDENTITY) -> AABB:
 		if b.size != Vector3.ZERO: box = b if box.size == Vector3.ZERO else box.merge(b)
 	return box
 
-# katta uchastkaning har oltidan biriga zamonaviy minora qo'yiladi
-func tower(root: Node3D, pts: PackedVector2Array) -> bool:
-	var area := Rect2(pts[0], Vector2.ZERO)
-	for p in pts: area = area.expand(p)
-	var side := minf(area.size.x, area.size.y)
-	var seed_n := absi(int(area.position.x * 7 + area.position.y * 13))
-	if side < 18.0 or seed_n % 6 != 0: return false
-	var m: Node3D = load("res://towers/%s.glb" % TOWERS[(seed_n / 6) % TOWERS.size()]).instantiate()
-	var b := bounds(m)
-	var k := minf(side, 45.0) / maxf(b.size.x, b.size.z)
-	var mid := b.get_center()
-	m.scale *= k
-	m.position = Vector3(area.get_center().x, 0, area.get_center().y) - Vector3(mid.x, b.position.y, mid.z) * k
-	root.add_child(m)
-	return true
+# tomdagi konditsioner va chordoq xonasi
+func roof_unit(at: Vector2, h: float, size: Vector3) -> void:
+	var c := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+	for i in 4:
+		var a: Vector2 = at + c[i] * Vector2(size.x, size.z) / 2
+		var b: Vector2 = at + c[(i + 1) % 4] * Vector2(size.x, size.z) / 2
+		var n: Vector2 = (c[i] + c[(i + 1) % 4]).normalized()
+		quad("trim", Vector3(a.x, h, a.y), Vector3(b.x, h, b.y), Vector3(b.x, h + size.y, b.y), Vector3(a.x, h + size.y, a.y), Vector3(n.x, 0, n.y), 1, 1)
+	var t := c.map(func(v): return Vector3(at.x + v.x * size.x / 2, h + size.y, at.y + v.y * size.z / 2))
+	tri("roof", t[0], t[1], t[2], Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+	tri("roof", t[0], t[2], t[3], Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 
 func load_chunk(c: Vector2i, slow := false) -> Node3D:
 	var root := Node3D.new()
@@ -330,7 +365,7 @@ func load_chunk(c: Vector2i, slow := false) -> Node3D:
 		var p: Array = bl[1]
 		var pts := PackedVector2Array()
 		for i in range(0, p.size(), 2): pts.append(Vector2(p[i], p[i + 1]))
-		if not tower(root, pts): house(pts, maxf(h, 5.0))
+		house(pts, maxf(h, 5.0))
 		done += 1
 		if done % 20 == 0: await pause_if(slow)
 	for key in tools:
@@ -737,7 +772,7 @@ func _ready() -> void:
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(8000, 8000)
 	ground.mesh = plane
-	ground.material_override = mat(Color("6f7d4a"))
+	ground.material_override = mat(Color("5c6640"))
 	add_child(ground)
 	sky.sky_top_color = Color("2f6fc4")
 	sky.sky_horizon_color = Color("cfe4f7")
