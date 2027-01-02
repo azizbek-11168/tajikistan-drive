@@ -57,7 +57,7 @@ func _ready() -> void:
 	e.background_mode = Environment.BG_SKY
 	e.sky = Sky.new()
 	e.sky.sky_material = sky
-	e.fog_enabled = true
+	e.fog_enabled = false
 	e.fog_mode = Environment.FOG_MODE_DEPTH
 	e.fog_light_color = Color("3b3a6e")
 	e.fog_depth_begin = 30.0
@@ -77,7 +77,8 @@ func _ready() -> void:
 	scenery()
 	add_child(stage)
 	add_child(cam)
-	cam.fov = 40
+	cam.fov = 30
+	cam.far = 200.0
 	add_child(ui)
 	P.apply()
 	show_car(maxi(0, CARS.find(cfg.get_value("s", "car", "W124"))))
@@ -115,11 +116,11 @@ func page_changed(p: String) -> void:
 		hero.node.position = Vector3(-0.2, -0.1, 2.6) if p == "home" else Vector3(-1.35, -0.1, 2.6)
 		hero.node.rotation.y = 0.0
 		model.position = Vector3(0.8, 0, -1.4)
-		cam.look_at_from_position(Vector3(0, 1.7, 7.4), Vector3(0, 0.95, 0))
+		cam.look_at_from_position(Vector3(0, 1.3, 9.0), Vector3(0, 1.52, 0))
 	else:
 		if not hero.is_empty(): hero.node.visible = false
 		model.position = Vector3.ZERO
-		cam.look_at_from_position(Vector3(0, 2.4, 8.6), Vector3(0, 0.55, 0))
+		cam.look_at_from_position(Vector3(0, 2.1, 11.0), Vector3(0, 0.75, 0))
 
 func car_controls(m: Control) -> void:
 	var size := get_viewport().get_visible_rect().size
@@ -263,37 +264,23 @@ func mesh_at(mesh: Mesh, m: Material, at: Vector3) -> MeshInstance3D:
 	add_child(mi)
 	return mi
 
+# fon rasmi kameraga mahkamlanadi; undagi maydon ustida qahramon va mashina turadi
 func scenery() -> void:
-	var floor_mesh := PlaneMesh.new()
-	floor_mesh.size = Vector2(160, 160)
-	mesh_at(floor_mesh, solid_mat("1b2138", 0.12, 0.75), Vector3(0, -0.12, 0))
+	var view := 2.0 * 80.0 * tan(deg_to_rad(15.0))
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1792.0 / 768.0, 1.0) * view * 1.12
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_texture = preload("res://ui/bg.jpg")
+	var back := MeshInstance3D.new()
+	back.mesh = quad
+	back.material_override = m
+	back.position = Vector3(0, view * 0.06, -80)
+	cam.add_child(back)
 	var ring := TorusMesh.new()
-	ring.inner_radius = 3.62
+	ring.inner_radius = 3.64
 	ring.outer_radius = 3.7
 	ring.rings = 64
 	var neon := solid_mat("2fb4ff")
 	neon.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	ring_node = mesh_at(ring, neon, Vector3(0, -0.08, 0))
-	var main_script = preload("res://main.gd")
-	var names: Array = main_script.TOWERS
-	for i in 13:
-		var h: Node3D = load("res://towers/%s.glb" % names[i % names.size()]).instantiate()
-		var box: AABB = main_script.bounds(h)
-		var k := (9.0 + (i * 7) % 11) / box.size.y
-		var mid := box.get_center()
-		h.scale *= k
-		h.position = Vector3((i - 6) * 5.2, -0.2, -36 - (i % 3) * 6) - Vector3(mid.x, box.position.y, mid.z) * k
-		add_child(h)
-	for i in 6:
-		var peak := CylinderMesh.new()
-		peak.top_radius = 0.0
-		peak.bottom_radius = 17.0 + (i % 3) * 4
-		peak.height = 16.0 + (i % 2) * 7
-		peak.radial_segments = 7
-		var at := Vector3((i - 2.5) * 22, peak.height / 2 - 1, -68)
-		mesh_at(peak, solid_mat("39406b"), at)
-		var snow := peak.duplicate()
-		snow.bottom_radius = peak.bottom_radius * 0.34
-		snow.height = peak.height * 0.34
-		mesh_at(snow, solid_mat("dfe6ff"), at + Vector3(0, peak.height * 0.335, 0.3))
-

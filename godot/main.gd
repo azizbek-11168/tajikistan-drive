@@ -310,7 +310,6 @@ func house(pts: PackedVector2Array, h: float, kind := -1) -> void:
 		for i in range(0, idx.size(), 3):
 			tri("roof", at.call(pts[idx[i]], h), at.call(pts[idx[i + 1]], h), at.call(pts[idx[i + 2]], h), Vector3.UP, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
 
-const TOWERS := ["first-canadian-place", "bank-of-america-plaza-atlanta", "frost-bank-tower", "fountain-place", "miami-tower", "prime-tower-zurich", "the-bow", "salesforce-tower", "the-shard", "555-california-street"]
 
 static func bounds(n: Node, xf := Transform3D.IDENTITY) -> AABB:
 	if n is Node3D: xf = xf * n.transform

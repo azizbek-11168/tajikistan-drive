@@ -442,8 +442,6 @@ func page_settings() -> void:
 			["Rul sezgirligi", "sens", [0.7, 1.0, 1.3], ["Past", "O‘rta", "Yuqori"], 1.0],
 			["Kamera masofasi", "cam", [0.75, 1.0, 1.4], ["Yaqin", "O‘rta", "Uzoq"], 1.0]]:
 		choice(v, it[0], it[3], maxi(0, it[2].find(P.setting(it[1], it[4]))), func(i): P.set_setting(it[1], it[2][i]))
-	var note_row := row(v, 60)
-	text(note_row, "Minoralar: Codriver (CC BY 4.0, 3d-assets.codriver.io) · © OpenStreetMap", Vector2(18, 16), 15, MUTED, false)
 
 func choice(v: Node, name_t: String, options: Array, on: int, f: Callable) -> void:
 	var p := row(v, 66)
