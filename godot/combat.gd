@@ -293,6 +293,9 @@ func clear_line(a: Vector3, b: Vector3) -> bool:
 	return true
 
 func shoot() -> void:
+	if g.sites_ref and not g.sites_ref.fight.is_empty():
+		g.sites_ref.punch()
+		return
 	if g.law.time_left() > 0: return
 	if cool > 0: return
 	if g.extras.guns.is_empty():

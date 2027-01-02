@@ -16,6 +16,7 @@ var door_button: TouchScreenButton
 var lamp_button: TouchScreenButton
 var walk_speed := 0.0
 var zones_ref: Node3D
+var sites_ref: Node3D
 var more
 var drive_car
 var fronts := []
@@ -695,7 +696,7 @@ func stick_ui() -> void:
 			return
 
 func covered(p: Vector3) -> bool:
-	return (law != null and law.covers(p)) or (rooms != null and rooms.covers(p)) or (zones_ref != null and zones_ref.covers(p)) or places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
+	return (law != null and law.covers(p)) or (rooms != null and rooms.covers(p)) or (zones_ref != null and zones_ref.covers(p)) or (sites_ref != null and sites_ref.covers(p)) or places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
 
 func set_wheels() -> void:
 	if vehicle == w124:
@@ -893,6 +894,9 @@ func _ready() -> void:
 	zones_ref = preload("res://arenas.gd").new()
 	add_child(zones_ref)
 	zones_ref.plan(self)
+	sites_ref = preload("res://sites.gd").new()
+	add_child(sites_ref)
+	sites_ref.plan(self)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	stick = preload("res://joystick.gd").new()
@@ -958,6 +962,7 @@ func _ready() -> void:
 	law.setup(self)
 	rooms.setup(self)
 	zones_ref.setup()
+	sites_ref.setup(self)
 	arenas = zones_ref
 	more = preload("res://more.gd").new()
 	add_child(more)
@@ -1019,6 +1024,8 @@ func _physics_process(dt: float) -> void:
 		if combat and combat.jump > 0.05: clip = "jump"
 		elif combat and combat.crouch: clip = "crouch" if pace < 0.15 else "cwalk"
 		elif pace >= 0.15: clip = "run" if pace > 2.4 else "walk"
+		if sites_ref and not sites_ref.fight.is_empty() and sites_ref.fight.hit > 0 and not Chars.blocky(hero.id):
+			clip = "jab" if sites_ref.fight.n % 2 else "cross"
 		Chars.play(hero, clip)
 		# oyoqlar yerda sirpanmasligi uchun animatsiya tezligi qadamga mos
 		var player: AnimationPlayer = hero.node.get_node_or_null("Player")

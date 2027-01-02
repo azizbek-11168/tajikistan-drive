@@ -464,7 +464,13 @@ func _process(dt: float) -> void:
 	t += dt
 	var p: Vector3 = g.car.position
 	rain.position = g.cam.position + Vector3(0, 8, 0)
-	if absf(old_v) - absf(g.v) > 3.0: damage = minf(100, damage + absf(old_v) - absf(g.v))
+	if absf(old_v) - absf(g.v) > 3.0:
+		var hit := absf(old_v) - absf(g.v)
+		var plate: float = g.Profile.data().get_value("p", "car_armor", 0.0)
+		if plate > 0:
+			g.Profile.data().set_value("p", "car_armor", maxf(0.0, plate - hit))
+			hit *= 0.3
+		damage = minf(100, damage + hit)
 	old_v = g.v
 	if not g.foot:
 		fuel = maxf(0, fuel - absf(g.v) * dt * 0.012)
