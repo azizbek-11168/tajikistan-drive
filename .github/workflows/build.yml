@@ -10,9 +10,9 @@ jobs:
       - name: Build
         env:
           KS: ${{ secrets.KEYSTORE_B64 }}
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ secrets.KS_PASS }}
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: drive
-          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /tmp/release.keystore
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.KS_PASS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: drive
+          GODOT_ANDROID_KEYSTORE_RELEASE_PATH: /tmp/release.keystore
         run: |
           echo "$KS" | base64 -d > /tmp/release.keystore
           mkdir -p ~/.config/godot ~/.local/share/godot/export_templates
@@ -21,7 +21,7 @@ jobs:
           cd godot
           sed -i "s/VCODE/$GITHUB_RUN_NUMBER/g" export_presets.cfg
           godot --headless --import || true
-          godot --headless --export-debug Android ../TajikistanDrive.apk
+          godot --headless --export-release Android ../TajikistanDrive.apk
           test -s ../TajikistanDrive.apk
       - uses: softprops/action-gh-release@v2
         with: { tag_name: "v${{ github.run_number }}", files: TajikistanDrive.apk, name: "Tajikistan Drive v${{ github.run_number }} (Godot)" }

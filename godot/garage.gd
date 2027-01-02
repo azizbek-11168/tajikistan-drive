@@ -202,53 +202,14 @@ func press_play() -> void:
 	if not cfg.get_value("s", "car", "W124") in owned():
 		cfg.set_value("s", "car", "W124")
 	cfg.save("user://save.cfg")
+	# server manzili foydalanuvchiga ko'rsatilmaydi
+	if cfg.get_value("s", "server", "") == "": cfg.set_value("s", "server", "ws://xuss.net:20127")
+	cfg.save("user://save.cfg")
+	DirAccess.remove_absolute("user://active.json")
 	menu.visible = false
-	destinations()
+	get_tree().root.add_child(preload("res://loading.gd").new())
 
 # joy tanlash: qidiruv natijalari va tayyor shaharlar
-func destinations() -> void:
-	var size := get_viewport().get_visible_rect().size
-	panel = ColorRect.new()
-	panel.color = Color("0b1220")
-	panel.size = size
-	ui.add_child(panel)
-	geo = preload("res://geo.gd").new()
-	panel.add_child(geo)
-	var x := size.x / 2 - 420
-	var user := LineEdit.new()
-	user.placeholder_text = "Ismingiz"
-	user.text = cfg.get_value("s", "name", "")
-	user.position = Vector2(x, size.y - 130)
-	user.size = Vector2(410, 46)
-	panel.add_child(user)
-	var server := LineEdit.new()
-	server.placeholder_text = "Server manzili (- = oflayn)"
-	var saved: String = cfg.get_value("s", "server", "")
-	server.text = saved if saved != "" else "ws://xuss.net:20127"
-	server.position = Vector2(x + 430, size.y - 130)
-	server.size = Vector2(410, 46)
-	panel.add_child(server)
-	var status := Label.new()
-	status.text = "Ma’lumot © OpenStreetMap"
-	status.position = Vector2(x, size.y - 66)
-	panel.add_child(status)
-	var title := Label.new()
-	title.text = "TAJIKISTAN DRIVE 3D CITY\nHamma o‘yinchilar bitta shaharda"
-	title.add_theme_font_size_override("font_size", 34)
-	title.position = Vector2(x, 120)
-	panel.add_child(title)
-	button(panel, "O‘YNASH", Rect2(x, 260, 300, 72), Color("15803d"), func():
-		cfg.set_value("s", "name", user.text.strip_edges())
-		cfg.set_value("s", "server", server.text.strip_edges())
-		cfg.save("user://save.cfg")
-		DirAccess.remove_absolute("user://active.json")
-		status.text = "Dunyo ochilmoqda…"
-		await get_tree().process_frame
-		get_tree().change_scene_to_file("res://main.tscn"))
-	button(panel, "‹ Menyu", Rect2(x, 14, 130, 44), Color("334155"), func():
-		panel.queue_free()
-		menu.visible = true)
-
 func solid_mat(c: String, rough := 0.9, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(c)

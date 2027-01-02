@@ -11,6 +11,11 @@ var fx
 var police
 var law: Node3D
 var rooms: Node3D
+var arenas: Node3D
+var door_button: TouchScreenButton
+var lamp_button: TouchScreenButton
+var walk_speed := 0.0
+var zones_ref: Node3D
 var more
 var drive_car
 var fronts := []
@@ -690,7 +695,7 @@ func stick_ui() -> void:
 			return
 
 func covered(p: Vector3) -> bool:
-	return (law != null and law.covers(p)) or (rooms != null and rooms.covers(p)) or places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
+	return (law != null and law.covers(p)) or (rooms != null and rooms.covers(p)) or (zones_ref != null and zones_ref.covers(p)) or places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
 
 func set_wheels() -> void:
 	if vehicle == w124:
@@ -885,6 +890,9 @@ func _ready() -> void:
 	rooms = preload("res://rooms.gd").new()
 	add_child(rooms)
 	rooms.plan(self)
+	zones_ref = preload("res://arenas.gd").new()
+	add_child(zones_ref)
+	zones_ref.plan(self)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	stick = preload("res://joystick.gd").new()
@@ -935,10 +943,11 @@ func _ready() -> void:
 	var gb := button("D/R", "gear", Vector2(W - 75, H - 235), 42, layer)
 	gb.pressed.connect(func():
 		if absf(v) < 1: gear = -gear)
-	button("ESHIK", "door", Vector2(W - 180, H - 205), 42, layer).pressed.connect(use_door)
+	door_button = button("ESHIK", "door", Vector2(W - 180, H - 205), 42, layer)
+	door_button.pressed.connect(use_door)
 	button("BIIP", "horn", Vector2(95, H - 215), 38, layer).pressed.connect(horn)
-	button("FARA", "lamp", Vector2(W - 60, 210), 34, layer).pressed.connect(func(): lights = not lights)
-	button("TUN", "night", Vector2(W - 140, 210), 34, layer).pressed.connect(toggle_night)
+	lamp_button = button("FARA", "lamp", Vector2(W - 60, 250), 32, layer)
+	lamp_button.pressed.connect(func(): lights = not lights)
 	map.position = Vector2(size.x - 170, 16)
 	map.draw.connect(draw_map)
 	layer.add_child(map)
@@ -948,6 +957,8 @@ func _ready() -> void:
 	police.setup(self)
 	law.setup(self)
 	rooms.setup(self)
+	zones_ref.setup()
+	arenas = zones_ref
 	more = preload("res://more.gd").new()
 	add_child(more)
 	more.setup(self)
@@ -986,17 +997,32 @@ func toggle_night() -> void:
 	extras.apply()
 
 func _physics_process(dt: float) -> void:
+	# piyoda va mashinada tugmalar joyi boshqacha
+	if door_button:
+		var size := get_viewport().get_visible_rect().size
+		door_button.position = Vector2(size.x - 70, size.y - 334) if foot else Vector2(size.x - 180, size.y - 205)
+		lamp_button.visible = not foot
 	if foot:
 		var j: Vector2 = stick.value
 		hero_yaw += (Input.get_axis("right", "left") - j.x) * 2.4 * Profile.setting("sens", 1.0) * dt
 		var go := Input.get_action_strength("gas") * 3.0 - Input.get_action_strength("brake") * 1.4
-		if j.y != 0: go = -j.y * (3.4 if j.y < 0 else 1.6)
-		if combat and combat.crouch: go *= 0.45
-		var step: Vector3 = hero.node.position + Vector3(sin(hero_yaw), 0, cos(hero_yaw)) * go * dt
+		# joystik kuchiga qarab yurish yoki yugurish
+		if j.y != 0: go = -j.y * (4.2 if j.y < 0 else 1.6)
+		if combat and combat.crouch: go *= 0.4
+		walk_speed = move_toward(walk_speed, go, 12.0 * dt)
+		var step: Vector3 = hero.node.position + Vector3(sin(hero_yaw), 0, cos(hero_yaw)) * walk_speed * dt
 		if not fx.solid(step): hero.node.position = step
 		hero.node.position.y = bank.ground(hero.node.position) + (combat.jump if combat else 0.0)
 		hero.node.rotation.y = hero_yaw
-		Chars.play(hero, "idle" if go == 0 else ("run" if absf(go) > 2.6 else "walk"))
+		var pace := absf(walk_speed)
+		var clip := "idle"
+		if combat and combat.jump > 0.05: clip = "jump"
+		elif combat and combat.crouch: clip = "crouch" if pace < 0.15 else "cwalk"
+		elif pace >= 0.15: clip = "run" if pace > 2.4 else "walk"
+		Chars.play(hero, clip)
+		# oyoqlar yerda sirpanmasligi uchun animatsiya tezligi qadamga mos
+		var player: AnimationPlayer = hero.node.get_node_or_null("Player")
+		if player: player.speed_scale = clampf(pace / {"walk": 1.5, "run": 3.6, "cwalk": 1.0}.get(clip, pace if pace > 0 else 1.0), 0.6, 1.5) if clip in ["walk", "run", "cwalk"] else 1.0
 		return
 	var sp: Array = drive_car.spec()
 	if Input.is_action_pressed("gas"): v += gear * (sp[0] * (1 - pow(absf(v) / sp[1], 2)) if gear > 0 else 4.0 * (1 - absf(v) / 9)) * dt

@@ -371,10 +371,10 @@ func show_map() -> void:
 	btn(b, "Yopish (nuqtani bosing = yo‘l)", close)
 
 func apply() -> void:
-	g.get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
-	g.cam.far = [220, 320, 420, 520][quality]
+	g.get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
+	g.cam.far = [170, 250, 400, 520][quality]
 	g.env.fog_depth_end = g.cam.far - 10
-	g.sun.shadow_enabled = quality > 0
+	g.sun.shadow_enabled = quality > 1
 	g.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	g.sun.directional_shadow_max_distance = 45.0 if quality == 1 else (80.0 if quality == 2 else 110.0)
 	rain.emitting = weather > 0

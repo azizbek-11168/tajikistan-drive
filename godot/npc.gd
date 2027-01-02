@@ -8,7 +8,7 @@ var robots := []
 var clock := 0.0
 static var clips := {}
 
-static func animate(h: Dictionary, clip: String) -> void:
+static func animate(h: Dictionary, clip: String, blend := -1.0) -> void:
 	var node: Node3D = h.node
 	var sk: Skeleton3D = node.find_children("*", "Skeleton3D", true, false)[0]
 	var player: AnimationPlayer = node.get_node_or_null("Player")
@@ -27,8 +27,8 @@ static func animate(h: Dictionary, clip: String) -> void:
 			if sk.find_bone(bone) < 0: a.remove_track(i)
 			else: a.track_set_path(i, NodePath(root + ":" + bone))
 		lib.add_animation(clip, a)
-	player.play(clip)
-	player.seek(randf() * player.current_animation_length, true)
+	player.play(clip, blend)
+	if blend < 0: player.seek(randf() * player.current_animation_length, true)
 
 func person(model: String, at: Vector3, yaw: float, clip: String) -> Dictionary:
 	var h: Dictionary = g.human(model)

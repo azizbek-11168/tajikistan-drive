@@ -1,5 +1,5 @@
 extends Node3D
-# ichiga kirsa bo'ladigan binolar: uy, kasalxona, kafe, qurol omborlari, militsiya
+# ichiga kirsa bo'ladigan binolar: uy, kasalxona, qurol omborlari, militsiya
 const P = preload("res://profile.gd")
 const W := 12.0
 const D := 10.0
@@ -12,7 +12,7 @@ func plan(game: Node) -> void:
 	g = game
 	set_process(false)
 	var taken: Array = [g.law.jail_at, g.law.station_at]
-	for it in [["home", 40.0], ["hospital", 45.0], ["cafe", 35.0], ["depot1", 60.0], ["depot2", 110.0], ["depot3", 160.0]]:
+	for it in [["home", 40.0], ["hospital", 45.0], ["depot1", 60.0], ["depot2", 110.0], ["depot3", 160.0]]:
 		spots[it[0]] = g.law.find_spot(g.meet, it[1], taken)
 		taken.append(spots[it[0]])
 	spots.station = g.law.station_at
@@ -25,9 +25,6 @@ func setup(_game: Node) -> void:
 	furniture(spots.home, [[Vector3(-3.5, 0.35, -3), Vector3(3, 0.7, 2.2), Color("2563eb")], [Vector3(3, 0.4, -3), Vector3(2.4, 0.8, 1), Color("6b4f3a")], [Vector3(3, 1.6, -4.7), Vector3(2.4, 1.3, 0.12), Color("111827")]])
 	room(spots.hospital, Color("f8fafc"), Color("dc2626"), "КАСАЛХОНА")
 	for x in [-4.0, 0.0, 4.0]: furniture(spots.hospital, [[Vector3(x, 0.4, -3.3), Vector3(1.4, 0.8, 2.6), Color("bae6fd")], [Vector3(x, 0.95, -4.3), Vector3(1.2, 0.3, 0.5), Color.WHITE]])
-	room(spots.cafe, Color("fde7c3"), Color("15803d"), "ЧОЙХОНА")
-	furniture(spots.cafe, [[Vector3(0, 0.55, -3.8), Vector3(7, 1.1, 0.8), Color("7c2d12")]])
-	for x in [-3.5, 0.0, 3.5]: furniture(spots.cafe, [[Vector3(x, 0.45, 0), Vector3(1.3, 0.9, 1.3), Color("a16207")]])
 	for n in ["depot1", "depot2", "depot3"]:
 		room(spots[n], Color("8d939c"), Color("3f4652"), "ОМБОР")
 		for at in [Vector3(-4, 0.6, -3.5), Vector3(-4, 1.8, -3.5), Vector3(4.2, 0.6, -2), Vector3(4.2, 0.6, -3.4)]:
@@ -124,7 +121,6 @@ func action() -> Array:
 	if near("home"):
 		return ["home", "Uyda dam olish" if P.data().get_value("p", "home", false) else "Uyni sotib olish: 2000 сомонӣ"]
 	if near("hospital"): return ["hospital", "Davolanish: 50 сомонӣ"]
-	if near("cafe"): return ["cafe", "Ovqatlanish: 20 сомонӣ"]
 	return []
 
 func pay(cost: int) -> bool:
@@ -146,8 +142,6 @@ func press() -> void:
 				g.combat.say("Uy sizniki! Endi shu yerda qayta tug‘ilasiz")
 		"hospital":
 			if pay(50): g.combat.heal(100)
-		"cafe":
-			if pay(20): g.combat.heal(30)
 
 func _process(dt: float) -> void:
 	var a := action()

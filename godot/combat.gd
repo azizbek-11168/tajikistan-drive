@@ -25,6 +25,9 @@ var meds := 1
 var held := -1
 var shake := 0.0
 var hit_t := 0.0
+var gun_node: Node3D
+var aiming := 0.0
+var calm := 0.0
 var sound := AudioStreamPlayer.new()
 
 func arm() -> Array:
@@ -35,6 +38,13 @@ func clip() -> int:
 
 func reload() -> void:
 	if reloading <= 0 and gun() != "" and clip() < arm()[0]: reloading = arm()[1]
+
+func damage(n: float) -> void:
+	hp -= n
+	calm = 6.0
+
+func targets() -> Array:
+	return guards + (g.arenas.bots if g.arenas else [])
 
 func heal(n: int) -> void:
 	hp = minf(100, hp + n)
@@ -87,7 +97,7 @@ func explode(at: Vector3) -> void:
 	t.chain().tween_callback(boom.queue_free)
 	play(0.35)
 	shake = 0.5
-	for q in guards:
+	for q in targets():
 		if q.hp > 0 and q.node.position.distance_to(at) < 7: drop_guard(q, 100)
 	if g.net:
 		var ll: Vector2 = g.net.lat_lon(at)
@@ -98,9 +108,16 @@ func drop_guard(q: Dictionary, damage: float) -> void:
 	popup(q.node.position, str(int(damage)))
 	hit_t = 0.15
 	if q.hp <= 0:
-		if q.anim: q.anim.stop()
-		q.node.rotation.x = -PI / 2
-		q.node.position.y += 0.2
+		if q.has("h"):
+			preload("res://chars.gd").play(q.h, "die")
+			q.back = 25.0
+			g.money += 40
+			g.Profile.add("bots")
+			say("Raqib yiqitildi! +40 сомонӣ")
+		else:
+			if q.anim: q.anim.stop()
+			q.node.rotation.x = -PI / 2
+			q.node.position.y += 0.2
 
 # zarar raqami
 func popup(at: Vector3, t: String) -> void:
@@ -225,15 +242,15 @@ func say(t: String) -> void:
 
 func buttons() -> Array:
 	var s := get_viewport_rect().size
-	var list := [["OT", "O‘Q", Vector2(s.x - 130, s.y - 345), 72.0], ["JUMP", "SAKRA", Vector2(s.x - 300, s.y - 100), 58.0], ["SIT", "O‘TIR", Vector2(s.x - 310, s.y - 235), 58.0]]
+	var list := [["OT", "O‘Q", Vector2(s.x - 120, s.y - 225), 74.0], ["JUMP", "SAKRA", Vector2(s.x - 100, s.y - 78), 54.0], ["SIT", "O‘TIR", Vector2(s.x - 232, s.y - 78), 54.0]]
 	var p: Vector3 = g.hero.node.position
 	if p.distance_to(atm) < 3.0 or p.distance_to(at(-8, 1.4)) < 3.5: list.append(["BANK", "BANK", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
 	if not loot and not alarm and p.distance_to(at(-8, 1.4)) < 3.5: list.append(["ROB", "O‘MARISH", Vector2(s.x / 2 + 70, s.y - 90), 66.0])
-	if g.extras.guns.size() > 1: list.append(["GUN", gun(), Vector2(s.x - 130, s.y - 455), 44.0])
-	if gun() != "": list.append(["RELOAD", "..." if reloading > 0 else "%d/%d" % [clip(), arm()[0]], Vector2(s.x - 260, s.y - 390), 46.0])
-	list.append(["NADE", "BOMBA %d" % nades, Vector2(s.x - 430, s.y - 340), 48.0])
-	list.append(["MED", "DORI %d" % meds, Vector2(s.x - 440, s.y - 220), 48.0])
-	if g.net and g.net.armor < 100: list.append(["ARMOR", "BRON 300", Vector2(s.x - 450, s.y - 100), 52.0])
+	if g.extras.guns.size() > 1: list.append(["GUN", gun(), Vector2(s.x - 250, s.y - 320), 40.0])
+	if gun() != "": list.append(["RELOAD", "..." if reloading > 0 else "%d/%d" % [clip(), arm()[0]], Vector2(s.x - 262, s.y - 200), 46.0])
+	list.append(["NADE", "BOMBA %d" % nades, Vector2(s.x - 366, s.y - 160), 42.0])
+	list.append(["MED", "DORI %d" % meds, Vector2(s.x - 360, s.y - 66), 42.0])
+	if g.net and g.net.armor < 100: list.append(["ARMOR", "BRON", Vector2(s.x - 462, s.y - 62), 42.0])
 	if g.places.near_shop(p): list.append(["SHOP", "DO‘KON", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
 	return list
 
@@ -295,14 +312,16 @@ func shoot() -> void:
 	flash.position = g.hero.node.position + Vector3(sin(g.hero_yaw), 1.4, cos(g.hero_yaw)) * Vector3(0.8, 1, 0.8)
 	g.add_child(flash)
 	get_tree().create_timer(0.06).timeout.connect(flash.queue_free)
-	g.police.crime(1)
+	aiming = 1.2
+	var arena: bool = g.arenas != null and g.arenas.covers(g.hero.node.position)
+	if not arena: g.police.crime(1)
 	var p: Vector3 = g.hero.node.position
 	var fwd := Vector3(sin(g.hero_yaw), 0, cos(g.hero_yaw))
 	var best = null
-	for q in guards:
+	for q in targets():
 		if q.hp <= 0: continue
 		var d: Vector3 = q.node.position - p
-		if d.length() < 35 and fwd.dot(d.normalized()) > 0.75 and (best == null or d.length() < best.node.position.distance_to(p)): best = q
+		if d.length() < mini(45, int(arm()[3])) and fwd.dot(d.normalized()) > 0.85 and clear_line(p, q.node.position) and (best == null or d.length() < best.node.position.distance_to(p)): best = q
 	var end: Vector3 = p + fwd * 25 + Vector3.UP * 1.2
 	# haqiqiy o'yinchini nishonga olamiz; zararni server hisoblaydi
 	var target := -1
@@ -384,6 +403,7 @@ func _process(dt: float) -> void:
 		if reloading <= 0: ammo[gun()] = arm()[0]
 	if not g.foot:
 		held = -1
+		if gun_node: gun_node.visible = false
 		return
 	# avtomat qurollar tugma bosib turilganda otadi
 	if held >= 0 and gun() != "" and arm()[4]: shoot()
@@ -397,7 +417,15 @@ func _process(dt: float) -> void:
 	vy -= 12.0 * dt
 	jump = maxf(0.0, jump + vy * dt)
 	if jump == 0.0: vy = maxf(vy, 0.0)
-	g.hero.node.scale.y = 0.68 if crouch else 1.0
+	# realistik modellarda haqiqiy o'tirish animatsiyasi bor
+	g.hero.node.scale.y = 0.68 if crouch and preload("res://chars.gd").blocky(g.hero.id) else 1.0
+	calm -= dt
+	if calm <= 0 and hp > 0: hp = minf(100, hp + 6 * dt)
+	aiming -= dt
+	if not gun_node: gun_node = preload("res://chars.gd").make_gun(g)
+	gun_node.visible = g.foot and gun() != "" and aiming > 0
+	if gun_node.visible:
+		preload("res://chars.gd").aim(g.hero, Vector3(sin(g.hero_yaw), 0, cos(g.hero_yaw)), gun_node)
 	var p: Vector3 = g.hero.node.position
 	var door := at(0, 12.5)
 	for q in guards:
@@ -416,7 +444,7 @@ func _process(dt: float) -> void:
 			if q.t <= 0:
 				q.t = 1.1 + randf()
 				tracer(q.node.position + Vector3.UP * 1.3, p + Vector3.UP, Color("ff5533"))
-				if randf() < (0.2 if crouch or jump > 0 else 0.5): hp -= 9
+				if randf() < (0.2 if crouch or jump > 0 else 0.5): damage(9)
 		if q.anim:
 			var want := "Run" if moving else "Idle"
 			for a in q.anim.get_animation_list():
@@ -441,9 +469,7 @@ func _process(dt: float) -> void:
 				h.ph += dt * 12
 			g.walk_pose(h, run)
 	if hp <= 0:
-		reset()
-		g.hero.node.position = at(0, 26, 0.0)
-		say("Siz yaralandingiz. O‘lja qo‘ldan ketdi")
+		g.respawn("Siz yaralandingiz")
 	elif alarm and p.distance_to(g.bank.position) > 42:
 		if loot:
 			g.net.sync("", {"rob": 1})
