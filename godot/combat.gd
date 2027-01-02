@@ -134,7 +134,15 @@ func gun() -> String:
 	var guns: Array = g.extras.guns
 	return "" if guns.is_empty() else guns[gun_i % guns.size()]
 
+# devor ortidagi nishonga o'q tegmaydi
+func clear_line(a: Vector3, b: Vector3) -> bool:
+	var n := int(a.distance_to(b) / 1.2)
+	for i in range(1, n):
+		if g.fx.solid(a.lerp(b, float(i) / n)): return false
+	return true
+
 func shoot() -> void:
+	if g.law.time_left() > 0: return
 	if cool > 0: return
 	if g.extras.guns.is_empty():
 		say("Qurol yo‘q: MENYU → QUROL DO‘KONI")
@@ -156,7 +164,7 @@ func shoot() -> void:
 		for id in g.net.others:
 			var o: Dictionary = g.net.others[id]
 			var d: Vector3 = o.node.position - p
-			if o.foot and d.length() < reach and fwd.dot(d.normalized()) > 0.9:
+			if o.foot and d.length() < reach and fwd.dot(d.normalized()) > 0.9 and clear_line(p, o.node.position):
 				reach = d.length()
 				target = id
 		if target >= 0:

@@ -9,6 +9,7 @@ var wheels := []
 var extras
 var fx
 var police
+var law: Node3D
 var more
 var drive_car
 var fronts := []
@@ -688,7 +689,7 @@ func stick_ui() -> void:
 			return
 
 func covered(p: Vector3) -> bool:
-	return places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
+	return (law != null and law.covers(p)) or places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
 
 func set_wheels() -> void:
 	if vehicle == w124:
@@ -785,6 +786,7 @@ func respawn(text: String) -> void:
 	story.banner(text)
 
 var home_spawn := Vector3.ZERO
+var meet := Vector3.ZERO
 
 func saved_char() -> String:
 	var f := ConfigFile.new()
@@ -849,14 +851,15 @@ func _ready() -> void:
 		for s in segs:
 			if start.is_empty() or s[0].length() < start[0].length(): start = s
 	var d: Vector3 = start[1]
-	# hamma bir nuqtada paydo bo'lmasin: markazdagi tasodifiy ko'cha
+	# hamma o'yinchi bitta umumiy joyda uchrashadi: markazdagi eng yaqin keng ko'cha
 	var spots := nearby(Vector3.ZERO, 2).filter(func(s): return s[3] > 10 and s[2] > 20)
 	if not spots.is_empty():
-		start = spots.pick_random()
+		spots.sort_custom(func(x, y): return x[0].length() < y[0].length())
+		start = spots[0]
 		d = start[1]
 	car.position = start[0] + Vector3(d.z, 0, -d.x) * 3
 	yaw = atan2(d.x, d.z)
-	# hamma o'yinchi bitta umumiy maydonga tushadi
+	meet = car.position
 	home_spawn = car.position + d * randf_range(-12, 12)
 	car.position = home_spawn
 	vehicle = model
@@ -931,6 +934,9 @@ func _ready() -> void:
 	police = preload("res://police.gd").new()
 	add_child(police)
 	police.setup(self)
+	law = preload("res://law.gd").new()
+	add_child(law)
+	law.setup(self)
 	more = preload("res://more.gd").new()
 	add_child(more)
 	more.setup(self)

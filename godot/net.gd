@@ -115,7 +115,8 @@ func _process(dt: float) -> void:
 		send_t = 0.1
 		var ll := lat_lon(g.hero.node.position if g.foot else g.car.position)
 		var msg := {"token": token, "name": user, "car": g.vehicle.get_meta("name", "W124"), "lat": ll.x, "lon": ll.y,
-			"yaw": g.hero_yaw if g.foot else g.yaw, "v": 0.0 if g.foot else g.v, "foot": g.foot, "ch": g.hero.id}
+			"yaw": g.hero_yaw if g.foot else g.yaw, "v": 0.0 if g.foot else g.v, "foot": g.foot, "ch": g.hero.id,
+			"stars": g.police.stars, "cop": g.law.duty}
 		if g.foot:
 			var c := lat_lon(g.car.position)
 			msg.car_at = [c.x, c.y, g.yaw]
@@ -147,6 +148,9 @@ func _process(dt: float) -> void:
 			if int(m.kills) > kills: g.Profile.add("kills", int(m.kills) - kills)
 			if int(m.kills) > kills and g.police: g.police.crime(2)
 			kills = int(m.kills)
+		elif m is Dictionary and m.get("type") == "jail":
+			g.police.clear()
+			g.law.jail(int(m.stars))
 		elif m is Dictionary and m.get("type") == "dead":
 			g.respawn("%s sizni yiqitdi" % m.by)
 		elif m is Dictionary and m.get("type") == "chat":
@@ -187,7 +191,7 @@ func apply(list: Array) -> void:
 			tag.pixel_size = 0.008
 			tag.outline_size = 10
 			node.add_child(tag)
-			others[id] = {"node": node, "tag": tag, "name": p.name, "key": key, "h": h, "foot": foot, "park": null, "goal": at, "yaw": float(p.yaw)}
+			others[id] = {"node": node, "tag": tag, "name": p.name, "key": key, "h": h, "foot": foot, "park": null, "stars": 0, "goal": at, "yaw": float(p.yaw)}
 		var o: Dictionary = others[id]
 		if foot: Chars.play(o.h, "walk" if at.distance_to(o.goal) > 0.08 else "idle")
 		var c: Variant = p.get("car_at")
@@ -197,9 +201,10 @@ func apply(list: Array) -> void:
 			o.park.position = local(c[0], c[1])
 			o.park.rotation.y = c[2]
 		o.goal = at
+		o.stars = int(p.get("stars", 0))
 		o.yaw = float(p.yaw)
 		o.v = float(p.v)
-		o.tag.text = "%s · %d m" % [o.name, int(at.distance_to(g.car.position))]
+		o.tag.text = "%s%s%s · %d m" % ["[Militsiya] " if p.get("cop", false) else "", o.name, " " + "★".repeat(o.stars) if o.stars > 0 else "", int(at.distance_to(g.car.position))]
 		seen[id] = true
 	for id in others.keys():
 		if not seen.has(id): drop(id)

@@ -141,8 +141,10 @@ func _process(dt: float) -> void:
 	if held > 1.5:
 		var fine := mini(100 * maxi(1, stars), g.money)
 		g.money -= fine
+		var level := stars
 		stars = 0
-		finish("Ushlandingiz. Jarima: %d сомонӣ" % fine)
+		finish("Ushlandingiz. Qamoqxonaga olib ketildingiz. Jarima: %d сомонӣ" % fine)
+		g.law.jail(level)
 	elif lost > 7:
 		stars = 0
 		g.Profile.add("escapes")
