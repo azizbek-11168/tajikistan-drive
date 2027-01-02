@@ -1,0 +1,38 @@
+[1;36m   Hosting Agent CLI: run [1mhosting guide[0m [1;36mfor full instructions
+[0mreloaded ✓  pid=1138929  (/tajikdrive/app.py)
+same command re-run — logs:  run logs app-fb2e60
+== status
+ #  STATE        PID  LANG  NAME              PATH
+ 0  RUNNING  1967077  py    app-1d4ad8            /grogram/app.py
+ 1  RUNNING  1138929  py    app-fb2e60            /tajikdrive/app.py
+ 2  RUNNING  2407089  py    jarvis_app-a453a9     /jarvis_app.py
+== log
+
+Traceback (most recent call last):
+  File "/usr/local/lib/python3.11/dist-packages/websockets/asyncio/server.py", line 356, in conn_handler
+    await connection.handshake(
+  File "/usr/local/lib/python3.11/dist-packages/websockets/asyncio/server.py", line 207, in handshake
+    raise self.protocol.handshake_exc
+websockets.exceptions.InvalidMessage: did not receive a valid HTTP request
+
+-----BEGIN CERTIFICATE-----
+MIIDHDCCAgSgAwIBAgIUWAvwf0F8PC+xUfFSkkY9lc+rbhYwDQYJKoZIhvcNAQEL
+BQAwEzERMA8GA1UEAwwIeHVzcy5uZXQwHhcNMjYxMjI4MDczODEwWhcNMzExMjI3
+MDczODEwWjATMREwDwYDVQQDDAh4dXNzLm5ldDCCASIwDQYJKoZIhvcNAQEBBQAD
+ggEPADCCAQoCggEBAJmqWXduoKl5OW0escKm79oTyjvZrQy8koQsyYLiaGrkml8W
+d9eNw1NzrWMQ14/Gp8AjIT/mSPXPx/VTBisAMxtNCqBvI2yk1s848Co77K8KXWrW
+skvD1EcCjIV7loWvXvHiVDY3ZQ82H8ikIeuGNd4Ew0/BFuIXQ2H5a+rQQJ2qi7Pk
+svsc1QT+DIvn4EunvyUZpqm6DqTj8eAoCswD9s3IZq23Lc4j9W+1lqyTa3q5y9Bd
+IOGwDTMwnhJCKIm72tkwqNqDhogHxp5ZbCGxNEeM5ANdCDq2pbyBWBQ4aMS/pgkh
+PTFrfOEwxwGT+qts9g/HvDvO2xbg5Pv6d8Nz3RkCAwEAAaNoMGYwHQYDVR0OBBYE
+FL4i6hyF6aUwMIlLHs6xTpdspN8TMB8GA1UdIwQYMBaAFL4i6hyF6aUwMIlLHs6x
+TpdspN8TMA8GA1UdEwEB/wQFMAMBAf8wEwYDVR0RBAwwCoIIeHVzcy5uZXQwDQYJ
+KoZIhvcNAQELBQADggEBAJAAznKvuCJ/g+34+Ri3/O57ySLSPiaCF/30pdDwgWUe
+EDhduQVwyE/VqOxti/tAUW2hv/Ctf+P/rcWtsKOCVKSH/CxzxsccFl84bVKqNOqM
+LT6tQPvYYUWEz1xuBsTlBPVnaMi6dliBUGhudF4oRfoforh2r4cB2m/8652sZNW4
+4m8xd2ZutPGOL7iS/Uz7m0Rd7km7/AIfl+UoZ9TnVPyAGtK56fhFu6sKB7MY+qhJ
+sUUC7CfbKHXssUUozm4T3Rr3Dk03Q0mUKJ79Y3uaT1+hjYnSck2AyJ/8GP6HiVwz
+UIoUyUjH56qMIhj3PiTN9t8PnuO+W7OmXTrGkBLCMlw=
+-----END CERTIFICATE-----
+
+OK: shifrlangan aloqada ikki klient bir-birini ko'rdi
