@@ -390,7 +390,7 @@ func apply() -> void:
 	g.env.ambient_light_color = Color("0d1322") if g.night else Color("9c968c")
 
 var guns: Array = []
-const GUNS := {"Pistolet": 500, "Ov miltig‘i": 1500, "AK-74": 2500, "SVD": 4000}
+const GUNS := {"Pistolet": 500, "Ov miltig‘i": 1500, "AK-74": 2500, "SVD": 4000, "MP5": 1800, "Pulemyot": 6000}
 
 func wallet(r: Dictionary) -> void:
 	owned = r.owned

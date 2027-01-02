@@ -25,7 +25,7 @@ func covers(p: Vector3) -> bool:
 	return Vector2(p.x - jail_at.x, p.z - jail_at.z).length() < 13 or Vector2(p.x - station_at.x, p.z - station_at.z).length() < 13
 
 # ko'cha va binolardan xoli joy
-func find_spot(from: Vector3, start: float, other: Vector3) -> Vector3:
+func find_spot(from: Vector3, start: float, others: Array) -> Vector3:
 	var rects: Array[Rect2] = []
 	for key in g.blocks:
 		for bl in g.blocks[key]:
@@ -37,7 +37,7 @@ func find_spot(from: Vector3, start: float, other: Vector3) -> Vector3:
 		for a in 24:
 			var p := from + Vector3.FORWARD.rotated(Vector3.UP, a * TAU / 24) * (start + ring * 7.0)
 			var area := Rect2(p.x - 11, p.z - 11, 22, 22)
-			if p.distance_to(other) < 30 or rects.any(func(r): return r.intersects(area)): continue
+			if g.places.covers(p, 12.0) or g.banks.any(func(b): return b.position.distance_to(p) < 40) or others.any(func(o): return p.distance_to(o) < 24) or rects.any(func(r): return r.intersects(area)): continue
 			if g.segs.all(func(s): return Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), Vector2(s[0].x, s[0].z), Vector2(s[0].x, s[0].z) + Vector2(s[1].x, s[1].z) * s[2]).distance_to(Vector2(p.x, p.z)) > 12.0 + s[3] / 2):
 				return p
 	return from + Vector3(start, 0, 0)
@@ -66,10 +66,14 @@ func sign_at(at: Vector3, t: String) -> void:
 		l.rotation.y = turn
 		add_child(l)
 
-func setup(game: Node) -> void:
+func plan(game: Node) -> void:
 	g = game
-	jail_at = find_spot(g.meet, 35.0, Vector3.INF)
-	station_at = find_spot(g.meet, 28.0, jail_at)
+	set_process(false)
+	jail_at = find_spot(g.meet, 35.0, [])
+	station_at = find_spot(g.meet, 28.0, [jail_at])
+
+func setup(_game: Node) -> void:
+	set_process(true)
 	# qamoqxona: panjarali kamera (14 x 14 m)
 	box(jail_at + Vector3(0, 0.03, 0), Vector3(15, 0.06, 15), Color("5b5e66"))
 	for i in 21:
@@ -80,14 +84,6 @@ func setup(game: Node) -> void:
 	for at in [Vector3(-7, 3.05, 0), Vector3(7, 3.05, 0)]: box(jail_at + at, Vector3(0.25, 0.2, 14.2), Color("2b2f38"))
 	box(jail_at + Vector3(-5, 0.45, -5.8), Vector3(3, 0.35, 1.2), Color("6b4f3a"))
 	sign_at(jail_at + Vector3(0, 4.0, 7), "ҚАМОҚХОНА")
-	# militsiya bo'limi
-	box(station_at + Vector3(0, 3, -3), Vector3(14, 6, 8), Color("e8ebf0"))
-	box(station_at + Vector3(0, 6.2, -3), Vector3(14.6, 0.5, 8.6), Color("1d4ed8"))
-	box(station_at + Vector3(0, 1.3, 1.03), Vector3(2.2, 2.6, 0.1), Color("10223f"))
-	for x in [-4.8, -2.6, 2.6, 4.8]:
-		for y in [1.8, 4.2]: box(station_at + Vector3(x, y, 1.03), Vector3(1.4, 1.5, 0.1), Color("3b82c4"))
-	sign_at(station_at + Vector3(0, 7.2, 1), "МИЛИТСИЯ")
-	g.fx.fixed.append(PackedVector2Array([Vector2(station_at.x - 7, station_at.z - 7), Vector2(station_at.x + 7, station_at.z - 7), Vector2(station_at.x + 7, station_at.z + 1), Vector2(station_at.x - 7, station_at.z + 1)]))
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	var size := get_viewport().get_visible_rect().size

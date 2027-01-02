@@ -14,6 +14,124 @@ var atm := Vector3.ZERO
 var note := ""
 var note_t := 0.0
 var cool := 0.0
+# [sig'im, qayta o'qlash s, otish oralig'i s, masofa m, avtomat, tovush]
+const ARMS := {"Pistolet": [12, 1.1, .42, 45.0, false, 1.4], "MP5": [30, 1.6, .11, 40.0, true, 1.7],
+	"Ov miltig'i": [6, 2.2, .95, 25.0, false, 0.7], "AK-74": [30, 2.0, .18, 70.0, true, 1.0],
+	"Pulemyot": [80, 3.8, .12, 80.0, true, 0.85], "SVD": [10, 2.4, 1.25, 160.0, false, 0.6]}
+var ammo := {}
+var reloading := 0.0
+var nades := 2
+var meds := 1
+var held := -1
+var shake := 0.0
+var hit_t := 0.0
+var sound := AudioStreamPlayer.new()
+
+func arm() -> Array:
+	return ARMS.get(gun(), ARMS.Pistolet)
+
+func clip() -> int:
+	return ammo.get(gun(), arm()[0])
+
+func reload() -> void:
+	if reloading <= 0 and gun() != "" and clip() < arm()[0]: reloading = arm()[1]
+
+func heal(n: int) -> void:
+	hp = minf(100, hp + n)
+	if g.net:
+		g.net.hp = mini(100, g.net.hp + n)
+		g.net.send({"heal": n})
+	say("Sog‘liq tiklandi")
+
+func use_med() -> void:
+	if meds <= 0: say("Aptechka yo‘q: omborlardan toping")
+	elif hp >= 100 and (not g.net or g.net.hp >= 100): say("Sog‘liq to‘liq")
+	else:
+		meds -= 1
+		heal(40)
+
+func throw_nade() -> void:
+	if nades <= 0 or g.law.time_left() > 0:
+		say("Granata yo‘q: omborlardan toping")
+		return
+	nades -= 1
+	g.police.crime(2)
+	var from: Vector3 = g.hero.node.position + Vector3.UP * 1.4
+	var to: Vector3 = g.hero.node.position + Vector3(sin(g.hero_yaw), 0, cos(g.hero_yaw)) * 18.0
+	var ball := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.15
+	sphere.height = 0.3
+	ball.mesh = sphere
+	g.add_child(ball)
+	var t := ball.create_tween()
+	t.tween_method(func(k: float): ball.position = from.lerp(to, k) + Vector3.UP * sin(k * PI) * 4.0, 0.0, 1.0, 0.9)
+	t.tween_callback(func():
+		ball.queue_free()
+		explode(to))
+
+func explode(at: Vector3) -> void:
+	var boom := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.55, 0.1, 0.85)
+	sphere.material = mat
+	boom.mesh = sphere
+	boom.position = at + Vector3.UP
+	g.add_child(boom)
+	var t := boom.create_tween().set_parallel()
+	t.tween_property(boom, "scale", Vector3.ONE * 9.0, 0.35)
+	t.tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	t.chain().tween_callback(boom.queue_free)
+	play(0.35)
+	shake = 0.5
+	for q in guards:
+		if q.hp > 0 and q.node.position.distance_to(at) < 7: drop_guard(q, 100)
+	if g.net:
+		var ll: Vector2 = g.net.lat_lon(at)
+		g.net.send({"nade": [ll.x, ll.y]})
+
+func drop_guard(q: Dictionary, damage: float) -> void:
+	q.hp -= damage
+	popup(q.node.position, str(int(damage)))
+	hit_t = 0.15
+	if q.hp <= 0:
+		if q.anim: q.anim.stop()
+		q.node.rotation.x = -PI / 2
+		q.node.position.y += 0.2
+
+# zarar raqami
+func popup(at: Vector3, t: String) -> void:
+	var l := Label3D.new()
+	l.text = t
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.pixel_size = 0.012
+	l.outline_size = 14
+	l.modulate = Color("ffd34d")
+	l.position = at + Vector3.UP * 2.2
+	g.add_child(l)
+	var tw := l.create_tween()
+	tw.tween_property(l, "position:y", l.position.y + 1.2, 0.6)
+	tw.tween_callback(l.queue_free)
+
+func play(pitch: float) -> void:
+	sound.pitch_scale = pitch
+	sound.play()
+
+# o'q ovozi: so'nib boruvchi shovqin
+func gun_sound() -> AudioStreamWAV:
+	var w := AudioStreamWAV.new()
+	var data := PackedByteArray()
+	var last := 0.0
+	for i in 4400:
+		last = lerpf(last, randf_range(-1, 1), 0.55)
+		data.append(int(last * exp(-i / 700.0) * 120) & 255)
+	w.data = data
+	w.mix_rate = 22050
+	return w
 var keys := []
 var guard_scale := 1.0
 
@@ -23,6 +141,10 @@ func at(x: float, z: float, y := 0.45) -> Vector3:
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sound.stream = gun_sound()
+	sound.max_polyphony = 6
+	sound.volume_db = -6
+	add_child(sound)
 	build()
 
 # eng yaqin bank atrofidagi qo'riqchi, mijoz va bankomat
@@ -108,16 +230,28 @@ func buttons() -> Array:
 	if p.distance_to(atm) < 3.0 or p.distance_to(at(-8, 1.4)) < 3.5: list.append(["BANK", "BANK", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
 	if not loot and not alarm and p.distance_to(at(-8, 1.4)) < 3.5: list.append(["ROB", "O‘MARISH", Vector2(s.x / 2 + 70, s.y - 90), 66.0])
 	if g.extras.guns.size() > 1: list.append(["GUN", gun(), Vector2(s.x - 130, s.y - 455), 44.0])
+	if gun() != "": list.append(["RELOAD", "..." if reloading > 0 else "%d/%d" % [clip(), arm()[0]], Vector2(s.x - 260, s.y - 390), 46.0])
+	list.append(["NADE", "BOMBA %d" % nades, Vector2(s.x - 430, s.y - 340), 48.0])
+	list.append(["MED", "DORI %d" % meds, Vector2(s.x - 440, s.y - 220), 48.0])
 	if g.net and g.net.armor < 100: list.append(["ARMOR", "BRON 300", Vector2(s.x - 450, s.y - 100), 52.0])
 	if g.places.near_shop(p): list.append(["SHOP", "DO‘KON", Vector2(s.x / 2 - 90, s.y - 90), 62.0])
 	return list
 
 func _input(e: InputEvent) -> void:
-	if not visible or not (e is InputEventScreenTouch) or not e.pressed: return
+	if not (e is InputEventScreenTouch): return
+	if not e.pressed:
+		if e.index == held: held = -1
+		return
+	if not visible: return
 	for b in keys:
 		if e.position.distance_to(b[2]) <= b[3]:
 			match b[0]:
-				"OT": shoot()
+				"OT":
+					held = e.index
+					shoot()
+				"RELOAD": reload()
+				"NADE": throw_nade()
+				"MED": use_med()
 				"GUN": gun_i += 1
 				"ARMOR":
 					if g.money >= 300 and g.net.send({"armor": 1}): say("Bronejilet so‘raldi")
@@ -147,7 +281,20 @@ func shoot() -> void:
 	if g.extras.guns.is_empty():
 		say("Qurol yo‘q: MENYU → QUROL DO‘KONI")
 		return
-	cool = {"AK-74": 0.2, "Ov miltig'i": 0.95, "SVD": 1.25}.get(gun(), 0.42)
+	if reloading > 0: return
+	if clip() <= 0:
+		reload()
+		return
+	ammo[gun()] = clip() - 1
+	cool = arm()[2]
+	play(arm()[5])
+	shake = maxf(shake, 0.06 if arm()[4] else 0.14)
+	var flash := OmniLight3D.new()
+	flash.light_color = Color("ffb347")
+	flash.light_energy = 3.0
+	flash.position = g.hero.node.position + Vector3(sin(g.hero_yaw), 1.4, cos(g.hero_yaw)) * Vector3(0.8, 1, 0.8)
+	g.add_child(flash)
+	get_tree().create_timer(0.06).timeout.connect(flash.queue_free)
 	g.police.crime(1)
 	var p: Vector3 = g.hero.node.position
 	var fwd := Vector3(sin(g.hero_yaw), 0, cos(g.hero_yaw))
@@ -159,7 +306,7 @@ func shoot() -> void:
 	var end: Vector3 = p + fwd * 25 + Vector3.UP * 1.2
 	# haqiqiy o'yinchini nishonga olamiz; zararni server hisoblaydi
 	var target := -1
-	var reach: float = {"AK-74": 70.0, "Ov miltig'i": 25.0, "SVD": 160.0}.get(gun(), 45.0)
+	var reach: float = arm()[3]
 	if g.net:
 		for id in g.net.others:
 			var o: Dictionary = g.net.others[id]
@@ -170,14 +317,11 @@ func shoot() -> void:
 		if target >= 0:
 			end = g.net.others[target].node.position + Vector3.UP * 1.2
 			best = null
+			hit_t = 0.15
 		g.net.send({"shot": target, "gun": gun()})
 	if best != null:
 		end = best.node.position + Vector3.UP * 1.2
-		best.hp -= 50 if g.extras.guns.size() > 1 else 34
-		if best.hp <= 0:
-			if best.anim: best.anim.stop()
-			best.node.rotation.x = -PI / 2
-			best.node.position.y += 0.2
+		drop_guard(best, {"Pistolet": 34, "MP5": 22, "AK-74": 34, "Pulemyot": 30, "Ov miltig'i": 80, "SVD": 100}.get(gun(), 34))
 	tracer(p + Vector3.UP * 1.3, end, Color("ffd34d"))
 	if p.distance_to(g.bank.position) < 45: start_alarm()
 
@@ -231,7 +375,18 @@ func _process(dt: float) -> void:
 	visible = g.foot
 	cool -= dt
 	note_t -= dt
-	if not g.foot: return
+	shake = move_toward(shake, 0.0, dt * 0.9)
+	g.cam.h_offset = randf_range(-shake, shake)
+	g.cam.v_offset = randf_range(-shake, shake)
+	hit_t -= dt
+	if reloading > 0:
+		reloading -= dt
+		if reloading <= 0: ammo[gun()] = arm()[0]
+	if not g.foot:
+		held = -1
+		return
+	# avtomat qurollar tugma bosib turilganda otadi
+	if held >= 0 and gun() != "" and arm()[4]: shoot()
 	if not alarm and not loot:
 		var near: Node3D = g.bank
 		for b in g.banks:
@@ -309,6 +464,15 @@ func _draw() -> void:
 		else:
 			draw_texture_rect(preload("res://ui/round.png"), Rect2(b[2] - Vector2.ONE * b[3], Vector2.ONE * b[3] * 2), false)
 			draw_string(font, b[2] + Vector2(-b[3], 7), b[1], HORIZONTAL_ALIGNMENT_CENTER, b[3] * 2, 20)
+	# nishon belgisi; tekkanda qizil xoch
+	if gun() != "":
+		var aim: Vector3 = g.hero.node.position + Vector3(sin(g.hero_yaw), 0, cos(g.hero_yaw)) * 18.0 + Vector3.UP * 1.3
+		if not g.cam.is_position_behind(aim):
+			var o: Vector2 = g.cam.unproject_position(aim)
+			var color := Color("ff3b3b") if hit_t > 0 else Color.WHITE
+			for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				if hit_t > 0: d = d.rotated(PI / 4)
+				draw_line(o + d * 7, o + d * 18, color, 3.0, true)
 	var health: int = maxi(0, mini(int(hp), g.net.hp if g.net else 100))
 	for it in [[health, Color("ef233c"), 124.0], [g.net.armor if g.net else 0, Color("1e90ff"), 142.0]]:
 		draw_rect(Rect2(24, it[2], 220, 16), Color(0, 0, 0, 0.6))

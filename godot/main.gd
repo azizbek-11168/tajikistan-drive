@@ -10,6 +10,7 @@ var extras
 var fx
 var police
 var law: Node3D
+var rooms: Node3D
 var more
 var drive_car
 var fronts := []
@@ -689,7 +690,7 @@ func stick_ui() -> void:
 			return
 
 func covered(p: Vector3) -> bool:
-	return (law != null and law.covers(p)) or places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
+	return (law != null and law.covers(p)) or (rooms != null and rooms.covers(p)) or places.covers(p, 1.0) or banks.any(func(b): return b.covers(p))
 
 func set_wheels() -> void:
 	if vehicle == w124:
@@ -781,6 +782,10 @@ func respawn(text: String) -> void:
 	car.position = home_spawn
 	if net: net.hp = 100
 	combat.reset()
+	# kasalxona yoki uyda qayta tug'iladi
+	foot = true
+	hero.node.visible = true
+	hero.node.position = rooms.revive_point()
 	police.clear()
 	combat.say(text)
 	story.banner(text)
@@ -873,6 +878,13 @@ func _ready() -> void:
 	places = preload("res://places.gd").new()
 	add_child(places)
 	places.setup(self)
+	# maxsus binolar joyi uylar chizilishidan oldin band qilinadi
+	law = preload("res://law.gd").new()
+	add_child(law)
+	law.plan(self)
+	rooms = preload("res://rooms.gd").new()
+	add_child(rooms)
+	rooms.plan(self)
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	stick = preload("res://joystick.gd").new()
@@ -934,9 +946,8 @@ func _ready() -> void:
 	police = preload("res://police.gd").new()
 	add_child(police)
 	police.setup(self)
-	law = preload("res://law.gd").new()
-	add_child(law)
 	law.setup(self)
+	rooms.setup(self)
 	more = preload("res://more.gd").new()
 	add_child(more)
 	more.setup(self)
@@ -1048,7 +1059,7 @@ func _process(dt: float) -> void:
 	engine.volume_db = -60 if foot else -18
 	var h := hero_yaw if foot else yaw
 	var f := Vector3(sin(h), 0, cos(h))
-	var back: float = ((2.4 if bank.inside else 4.0) if foot else 8.0) * Profile.setting("cam", 1.0)
+	var back: float = ((2.4 if bank.inside or rooms.inside(hero.node.position) else 4.0) if foot else 8.0) * Profile.setting("cam", 1.0)
 	cam.position = cam.position.lerp(fx.camera(at, at - f * back + Vector3(0, 2.5 if foot else 3.5, 0)), 1 - pow(0.001, dt))
 	cam.look_at(at + f * 6 + Vector3(0, 1, 0))
 	clock += dt

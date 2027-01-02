@@ -15,12 +15,12 @@ os.umask(0o077)
 db.execute("CREATE TABLE IF NOT EXISTS u(name TEXT PRIMARY KEY COLLATE NOCASE, salt BLOB, hash BLOB, token TEXT, data TEXT)")
 db.execute("CREATE TABLE IF NOT EXISTS f(a TEXT COLLATE NOCASE, b TEXT COLLATE NOCASE, PRIMARY KEY(a,b))")
 CARS = {"W124":0,"hatch79":300,"compact84":500,"coupe72":900,"sedan76":1200,"saloon68":1800,"wagon79":2200,"suv90":3000,"cargovan75":1500}
-GUNS = {"Pistolet":500,"Ov miltig'i":1500,"AK-74":2500,"SVD":4000}
+GUNS = {"Pistolet":500,"Ov miltig'i":1500,"AK-74":2500,"SVD":4000,"MP5":1800,"Pulemyot":6000}
 SKINS = {"Male_Adult_05":800,"Female_Adult_04":800,"Business_Male_01":1800,"Business_Female_01":1800,
          "blocky_01_hero":1000,"blocky_03_knight":2000,"blocky_05_wizard":2000,"blocky_06_pirate":2200,
          "blocky_07_astronaut":3500,"blocky_08_robot":4000,"blocky_09_zombie":1200,"blocky_19_princess":3500}
 # qurol: (zarar, masofa m, oraliq s)
-WEAPONS = {"Pistolet":(20,45,.4),"Ov miltig'i":(45,25,.9),"AK-74":(15,70,.18),"SVD":(60,160,1.2)}
+WEAPONS = {"Pistolet":(20,45,.4),"Ov miltig'i":(45,25,.9),"AK-74":(15,70,.18),"SVD":(60,160,1.2),"MP5":(11,40,.11),"Pulemyot":(14,80,.12)}
 ARMOR = 300
 fails, conns, regs = {}, {}, {}
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -181,14 +181,37 @@ def shoot(me, m, now):
     me["st"] = now
     me["safe"] = 0          # otgan o'yinchi himoyasini yo'qotadi
     if not q or q is me or not q["foot"] or now < q["safe"] or meters(me, q) > reach: return []
+    return hurt(me, q, damage)
+
+def hurt(me, q, damage):
     soak = min(q["armor"], damage * 2 // 3)
     q["armor"] -= soak
     q["hp"] -= damage - soak
     if q["hp"] > 0: return [(q, state(q))]
-    q.update(hp=100, armor=0, safe=now + 6)
+    q.update(hp=100, armor=0, safe=time.monotonic() + 6)
     me["kills"] += 1
     note = json.dumps({"type": "chat", "name": "Server", "text": "%s %s ni yiqitdi" % (me["name"], q["name"])})
     return [(q, json.dumps({"type": "dead", "by": me["name"]})), (q, state(q)), (me, state(me))] + [(p, note) for p in players.values()]
+
+# granata: 35 m gacha tashlanadi, 7 m radius, 6 soniyada bir
+def nade(me, m, now):
+    at = m.get("nade")
+    if not account_data(me)[0] or not me["foot"] or now < me["nade_t"] or not (isinstance(at, list) and len(at) == 2
+            and all(type(v) in (int, float) and math.isfinite(v) for v in at)): return []
+    spot = {"lat": at[0], "lon": at[1]}
+    if meters(me, spot) > 35: return []
+    me["nade_t"], me["safe"] = now + 6, 0
+    out = []
+    for q in list(players.values()):
+        if q is not me and q["foot"] and now >= q["safe"] and meters(q, spot) < 7: out += hurt(me, q, 60)
+    return out
+
+def heal(me, m, now):
+    n = m.get("heal")
+    if type(n) is not int or not 0 < n <= 100 or now < me["heal_t"]: return []
+    me["heal_t"] = now + 10
+    me["hp"] = min(100, me["hp"] + n)
+    return [(me, state(me))]
 
 # militsiyadagi o'yinchi yonidagi qidiruvdagini hibsga oladi
 def arrest(me, m, now):
@@ -235,9 +258,10 @@ async def handle(ws):
                     out = json.dumps({"type": "chat", "name": me["name"], "text": text})
                     broadcast([p["ws"] for p in players.values()], out)
                 continue
-            if "shot" in m or "armor" in m or "arrest" in m:
+            if any(k in m for k in ("shot", "armor", "arrest", "nade", "heal")):
                 if me:
-                    for p, out in (shoot(me, m, now) if "shot" in m else arrest(me, m, now) if "arrest" in m else buy_armor(me)):
+                    for p, out in (shoot(me, m, now) if "shot" in m else arrest(me, m, now) if "arrest" in m else nade(me, m, now) if "nade" in m
+                                   else heal(me, m, now) if "heal" in m else buy_armor(me)):
                         broadcast([p["ws"]], out)
                 continue
             if not valid(m): continue
@@ -249,7 +273,7 @@ async def handle(ws):
                 me = {"id": next(ids), "ws": ws, "name": str(m.get("name", "Haydovchi"))[:16], "car": str(m.get("car", "W124"))[:16],
                       "lat": m["lat"], "lon": m["lon"], "yaw": m["yaw"], "v": 0.0, "t": now,
                       "token": m.get("token"), "foot": False, "ch": "", "car_at": None,
-                      "hp": 100, "armor": 0, "kills": 0, "stars": 0, "cop": False, "arrest_t": 0, "st": 0, "safe": now + 6}
+                      "hp": 100, "armor": 0, "kills": 0, "stars": 0, "cop": False, "arrest_t": 0, "nade_t": 0, "heal_t": 0, "st": 0, "safe": now + 6}
                 players[me["id"]] = me
                 move(me, m["lat"], m["lon"])
                 await ws.send(json.dumps({"type": "welcome", "id": me["id"]}))
