@@ -146,6 +146,8 @@ func decorate(root: Node3D, c: Vector2i, slow: bool) -> void:
 				var mid := Vector3(o.x + step / 2, 0, o.y + step / 2)
 				if real.any(func(r): return r.intersects(tile)) or on_road(mid, c, 13.0) or g.covered(mid): continue
 				var kind := absi(ix * 7 + iz * 13 + int(o.x / step) * 3) % 5
+				# haykallar atrofi to'liq bog'
+				if g.sites_ref and ["somoni", "liberty", "eiffel"].any(func(n): return g.sites_ref.spots[n].distance_to(mid) < 75): kind = 1
 				var key: String = ["pave", "park", "lot", "pave", "park"][kind]
 				var y := 0.03
 				var q := [Vector3(tile.position.x, y, tile.position.y), Vector3(tile.end.x, y, tile.position.y), Vector3(tile.end.x, y, tile.end.y), Vector3(tile.position.x, y, tile.end.y)]

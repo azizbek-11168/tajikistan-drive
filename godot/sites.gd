@@ -19,12 +19,25 @@ func plan(game: Node) -> void:
 	var taken: Array = [g.law.jail_at, g.law.station_at]
 	taken.append_array(g.rooms.spots.values())
 	taken.append_array(g.zones_ref.spots)
-	for it in [["repair", 30.0], ["courier", 50.0], ["ring", 65.0], ["somoni", 75.0], ["liberty", 120.0], ["eiffel", 170.0]]:
-		spots[it[0]] = g.law.find_spot(g.meet, it[1], taken)
+	# Somoni haykali haqiqiy o'rnida (Do'stlik maydoni); qolganlari yaqinidagi bog'larda
+	var square := Vector3((68.78528 - g.lon0) * 111320.0 * cos(deg_to_rad(g.lat0)), 0, -(38.57389 - g.lat0) * 111320.0)
+	for it in [["somoni", square, 0.0], ["liberty", square + Vector3(75, 0, -50), 0.0], ["eiffel", square + Vector3(-40, 0, 80), 0.0],
+			["repair", g.meet, 30.0], ["courier", g.meet, 50.0], ["ring", g.meet, 65.0]]:
+		spots[it[0]] = g.law.find_spot(it[1], it[2], taken)
 		taken.append(spots[it[0]])
 
+# haykal yuzi eng yaqin ko'chaga qaraydi
+func face_road(node: Node3D) -> void:
+	var at := Vector2(node.position.x, node.position.z)
+	var best := Vector2(0, 1e9)
+	for seg in g.segs:
+		var a := Vector2(seg[0].x, seg[0].z)
+		var p := Geometry2D.get_closest_point_to_segment(at, a, a + Vector2(seg[1].x, seg[1].z) * seg[2])
+		if p.distance_to(at) < best.distance_to(at): best = p
+	node.rotation.y = snappedf(atan2(best.x - at.x, best.y - at.y), PI / 2)
+
 func covers(p: Vector3) -> bool:
-	return spots.values().any(func(s): return Vector2(p.x - s.x, p.z - s.z).length() < 13)
+	return spots.values().any(func(s): return Vector2(p.x - s.x, p.z - s.z).length() < 17)
 
 func mat(color: Color, metal := 0.0, rough := 0.7) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -98,83 +111,59 @@ static func bounds(n: Node, xf: Transform3D) -> AABB:
 		if b.size != Vector3.ZERO: total = b if total.size == Vector3.ZERO else total.merge(b)
 	return total
 
-func somoni() -> void:
-	var n := site("somoni")
-	title(n, NAMES.somoni, 22.0)
-	solid(spots.somoni, 8, 8)
-	if custom(n, "somoni", 20.0): return
-	var granite := mat(Color("8c3b32"), 0.2, 0.35)
-	var gold := mat(Color("d8a62a"), 0.85, 0.28)
-	for i in 3: box(n, Vector3(0, 0.25 + i * 0.5, 0), Vector3(10 - i * 1.6, 0.5, 8 - i * 1.4), granite)
-	box(n, Vector3(0, 3.0, 0), Vector3(3.6, 3.0, 3.0), granite)
-	# ortidagi tilla ravoq
-	for x in [-3.4, 3.4]: box(n, Vector3(x, 7.0, -1.6), Vector3(0.9, 11.0, 0.9), granite)
-	for i in 12:
-		var a := PI * i / 12.0
-		var b := PI * (i + 1) / 12.0
-		beam(n, Vector3(cos(a) * 3.4, 12.5 + sin(a) * 3.2, -1.6), Vector3(cos(b) * 3.4, 12.5 + sin(b) * 3.2, -1.6), 0.7, gold)
-	# Ismoili Somoni: rido, tana, bosh, toj, ko'tarilgan qo'l
-	cone(n, Vector3(0, 6.4, 0), 1.35, 0.65, 3.8, gold)
-	cone(n, Vector3(0, 8.9, 0), 0.75, 0.55, 1.4, gold)
-	var head := SphereMesh.new()
-	head.radius = 0.45
-	head.height = 0.95
-	part(n, head, gold, Vector3(0, 10.1, 0))
-	cone(n, Vector3(0, 10.75, 0), 0.42, 0.52, 0.45, gold)
-	beam(n, Vector3(0.6, 9.2, 0), Vector3(1.8, 10.6, 0.4), 0.32, gold)
-	beam(n, Vector3(1.8, 9.4, 0.4), Vector3(1.8, 12.4, 0.4), 0.14, gold)
-	beam(n, Vector3(-0.6, 9.2, 0), Vector3(-1.1, 7.6, 0.3), 0.32, gold)
-	for x in [-3.6, 3.6]:
-		box(n, Vector3(x, 1.5, 2.6), Vector3(0.9, 1.0, 1.9), gold)
-		part(n, head, gold, Vector3(x, 2.3, 3.5))
+func monument(name: String, height: float, label_at: float, base: float) -> void:
+	var n := site(name)
+	face_road(n)
+	title(n, NAMES[name], label_at)
+	solid(spots[name], base, base)
+	grove(spots[name])
+	var art = preload("res://monuments.gd").new()
+	art.s = self
+	var holder := Node3D.new()
+	n.add_child(holder)
+	if custom(holder, name, height):
+		art.plaza(n, false)
+		return
+	if name == "somoni": art.somoni(n)
+	elif name == "liberty": art.liberty(n)
 
-func eiffel() -> void:
-	var n := site("eiffel")
-	title(n, NAMES.eiffel, 52.0)
-	solid(spots.eiffel, 3, 3)
-	if custom(n, "eiffel", 48.0): return
-	var iron := mat(Color("6e5a48"), 0.7, 0.45)
-	var levels := [[0.0, 9.0], [6.0, 6.2], [12.0, 4.2], [20.0, 2.5], [30.0, 1.3], [44.0, 0.35]]
-	var corners := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
-	for i in levels.size() - 1:
-		var lo: Array = levels[i]
-		var hi: Array = levels[i + 1]
-		for c in 4:
-			var a: Vector2 = corners[c] * lo[1]
-			var b: Vector2 = corners[(c + 1) % 4] * lo[1]
-			var top: Vector2 = corners[c] * hi[1]
-			var top2: Vector2 = corners[(c + 1) % 4] * hi[1]
-			beam(n, Vector3(a.x, lo[0], a.y), Vector3(top.x, hi[0], top.y), 0.5 if i < 3 else 0.25, iron)
-			beam(n, Vector3(a.x, lo[0], a.y), Vector3(top2.x, hi[0], top2.y), 0.16, iron)
-			beam(n, Vector3(b.x, lo[0], b.y), Vector3(top.x, hi[0], top.y), 0.16, iron)
-			beam(n, Vector3(top.x, hi[0], top.y), Vector3(top2.x, hi[0], top2.y), 0.3, iron)
-	for h in [[6.0, 13.5], [12.0, 9.4], [30.0, 3.6]]: box(n, Vector3(0, h[0], 0), Vector3(h[1], 0.4, h[1]), iron)
-	cone(n, Vector3(0, 46.5, 0), 0.18, 0.04, 5.0, iron)
-
-func liberty() -> void:
-	var n := site("liberty")
-	title(n, NAMES.liberty, 24.0)
-	solid(spots.liberty, 7, 7)
-	if custom(n, "liberty", 21.0): return
-	var stone := mat(Color("b7aa92"))
-	var copper := mat(Color("5ea894"), 0.35, 0.55)
-	var gold := mat(Color("ffca3a"), 0.8, 0.3)
-	box(n, Vector3(0, 0.6, 0), Vector3(9, 1.2, 9), stone)
-	box(n, Vector3(0, 4.2, 0), Vector3(5, 6, 5), stone)
-	box(n, Vector3(0, 7.5, 0), Vector3(6, 0.6, 6), stone)
-	cone(n, Vector3(0, 11.4, 0), 2.0, 0.85, 7.2, copper)
-	cone(n, Vector3(0, 15.6, 0), 0.95, 0.65, 1.4, copper)
-	var head := SphereMesh.new()
-	head.radius = 0.7
-	head.height = 1.45
-	part(n, head, copper, Vector3(0, 17.0, 0))
-	for i in 7:
-		var a := deg_to_rad(-75.0 + i * 25.0)
-		beam(n, Vector3(sin(a) * 0.6, 17.3 + cos(a) * 0.6, 0), Vector3(sin(a) * 1.5, 17.3 + cos(a) * 1.5, 0), 0.14, copper)
-	beam(n, Vector3(0.7, 15.6, 0), Vector3(2.1, 19.4, 0), 0.45, copper)
-	cone(n, Vector3(2.1, 19.8, 0), 0.25, 0.6, 0.7, gold)
-	cone(n, Vector3(2.1, 20.6, 0), 0.4, 0.02, 1.1, gold)
-	box(n, Vector3(-1.3, 14.0, 0.7), Vector3(0.9, 1.5, 0.3), copper)
+# haykal atrofidagi daraxtzor: ko'cha, maydon va boshqa binolardan chetda
+func grove(at: Vector3) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(at.x * 7 + at.z)
+	var places: Array[Vector3] = []
+	for ix in range(-6, 7):
+		for iz in range(-6, 7):
+			var p := at + Vector3(ix * 6.5 + rng.randf_range(-1.5, 1.5), 0, iz * 6.5 + rng.randf_range(-1.5, 1.5))
+			var d := Vector2(p.x - at.x, p.z - at.z)
+			# oldi ochiq qoladi, haykal ko'rinib tursin
+			if maxf(absf(d.x), absf(d.y)) < 14 or d.length() > 40: continue
+			if spots.values().any(func(q): return q != at and q.distance_to(p) < 14) or g.fx.solid(p): continue
+			if g.segs.any(func(seg): return Geometry2D.get_closest_point_to_segment(Vector2(p.x, p.z), Vector2(seg[0].x, seg[0].z), Vector2(seg[0].x, seg[0].z) + Vector2(seg[1].x, seg[1].z) * seg[2]).distance_to(Vector2(p.x, p.z)) < seg[3] / 2 + 3): continue
+			places.append(p)
+	var trunk := CylinderMesh.new()
+	trunk.bottom_radius = 0.25
+	trunk.top_radius = 0.16
+	trunk.height = 2.6
+	trunk.radial_segments = 6
+	trunk.material = mat(Color("5b3b22"))
+	var crown := SphereMesh.new()
+	crown.radius = 1.9
+	crown.height = 3.4
+	crown.radial_segments = 10
+	crown.rings = 6
+	crown.material = mat(Color("2f6b34"), 0.0, 0.95)
+	for it in [[trunk, 1.3], [crown, 3.9]]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = it[0]
+		mm.instance_count = places.size()
+		for i in places.size():
+			var k := 0.8 + (i % 5) * 0.1
+			mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * k), places[i] + Vector3.UP * it[1] * k))
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = mm
+		add_child(node)
 
 func workshop() -> void:
 	var n := site("repair")
@@ -208,9 +197,9 @@ func setup(_game: Node) -> void:
 	workshop()
 	depot()
 	ring()
-	somoni()
-	eiffel()
-	liberty()
+	monument("somoni", 20.0, 23.0, 9.0)
+	monument("eiffel", 48.0, 53.0, 14.0)
+	monument("liberty", 21.0, 24.0, 8.0)
 	var m := CylinderMesh.new()
 	m.top_radius = 2.0
 	m.bottom_radius = 2.0
